@@ -12,7 +12,10 @@ import type { AgentRole } from '../config/office-config';
 import { OfficeAgent } from '../entities/office-agent';
 import { MovementSystem } from '../systems/movement-system';
 import type { MovementDirection } from '../systems/movement-system';
-import { createOfficeLayoutGrid } from '../systems/office-grid';
+import {
+    createOfficeLayoutGrid,
+    getSeatPosition,
+} from '../systems/office-grid';
 import type { OfficeGrid } from '../systems/office-grid';
 import { PathfindingSystem } from '../systems/pathfinding-system';
 import { generateOfficeTextures } from '../utils/pixel-textures';
@@ -132,7 +135,7 @@ export class OfficeScene extends Phaser.Scene {
 
             this.add.image(x, y, 'prop_desk').setOrigin(0, 0);
             this.add.image(x + 10, y - 4, 'prop_monitor').setOrigin(0, 0);
-            this.add.image(x + 8, y + TILE_SIZE, 'prop_chair').setOrigin(0, 0);
+            this.add.image(x, y + TILE_SIZE, 'prop_chair').setOrigin(0, 0);
         }
     }
 
@@ -152,10 +155,7 @@ export class OfficeScene extends Phaser.Scene {
                 id: `agent-${spec.role}`,
                 name: agentNames[spec.role],
                 role: spec.role,
-                gridPosition: {
-                    col: spec.deskTile.col,
-                    row: spec.deskTile.row,
-                },
+                gridPosition: getSeatPosition(spec.deskTile),
                 status: 'idle',
             });
 

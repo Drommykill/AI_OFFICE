@@ -29,8 +29,8 @@ export class OfficeAgent {
         spec: AgentVisualSpec,
         options: OfficeAgentOptions,
     ) {
-        const x = (spec.deskTile.col + 0.5) * TILE_SIZE;
-        const y = (spec.deskTile.row + 1.0) * TILE_SIZE;
+        const x = (options.gridPosition.col + 0.5) * TILE_SIZE;
+        const y = (options.gridPosition.row + 0.5) * TILE_SIZE;
 
         this.id = options.id;
         this.name = options.name;

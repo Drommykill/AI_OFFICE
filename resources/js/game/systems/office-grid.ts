@@ -73,6 +73,10 @@ export class OfficeGrid {
     }
 }
 
+export function getSeatPosition(deskTile: GridPosition): GridPosition {
+    return { col: deskTile.col, row: deskTile.row + 1 };
+}
+
 export function createOfficeLayoutGrid(): OfficeGrid {
     const grid = new OfficeGrid();
 
