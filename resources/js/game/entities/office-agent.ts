@@ -22,6 +22,7 @@ export class OfficeAgent {
 
     public gridPosition: GridPosition;
     public status: AgentStatus;
+    public workStatus: 'idle' | 'working' | 'thinking' = 'idle';
     public frameIndex: 0 | 1 = 0;
 
     public constructor(
@@ -37,6 +38,7 @@ export class OfficeAgent {
         this.role = options.role;
         this.gridPosition = options.gridPosition;
         this.status = options.status ?? 'idle';
+        this.workStatus = this.status === 'walking' ? 'idle' : this.status;
 
         this.sprite = scene.add
             .image(x, y, `agent_${spec.role}_0`)
@@ -65,7 +67,26 @@ export class OfficeAgent {
     }
 
     public setStatus(status: AgentStatus): void {
+        if (status === 'walking') {
+            this.status = 'walking';
+
+            return;
+        }
+
+        this.workStatus = status;
         this.status = status;
+    }
+
+    public setWorkStatus(status: 'idle' | 'working' | 'thinking'): void {
+        this.workStatus = status;
+
+        if (this.status !== 'walking') {
+            this.status = status;
+        }
+    }
+
+    public finishWalking(): void {
+        this.status = this.workStatus;
     }
 
     public advanceFrame(): void {

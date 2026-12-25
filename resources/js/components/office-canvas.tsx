@@ -59,6 +59,8 @@ export function OfficeCanvas({
         const game = new Phaser.Game(config);
 
         return () => {
+            game.registry.remove('onOfficeAgentSelected');
+            game.registry.remove('onOfficeInteractionFeedback');
             game.destroy(true);
         };
     }, [onInteractionFeedback, onSelectedAgentChange]);

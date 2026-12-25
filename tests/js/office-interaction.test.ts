@@ -1,0 +1,148 @@
+import { describe, expect, it, vi } from 'vitest';
+import { TILE_SIZE } from '../../resources/js/game/config/office-config';
+import { OfficeAgent } from '../../resources/js/game/entities/office-agent';
+import {
+    createOfficeLayoutGrid,
+    pointerHitsAgentSprite,
+} from '../../resources/js/game/systems/office-grid';
+import { PathfindingSystem } from '../../resources/js/game/systems/pathfinding-system';
+
+describe('Office M3.5 pointer grid interaction', () => {
+    const grid = createOfficeLayoutGrid();
+
+    it('mengkonversi pointer lantai ke grid coordinate', () => {
+        expect(
+            grid.worldToGrid(14 * TILE_SIZE + 8, 11 * TILE_SIZE + 8),
+        ).toEqual({
+            col: 14,
+            row: 11,
+        });
+    });
+
+    it('menolak furniture sebagai destination', () => {
+        expect(grid.isBlocked({ col: 15, row: 5 })).toBe(true);
+    });
+
+    it('menolak plant sebagai destination', () => {
+        expect(grid.isBlocked({ col: 2, row: 2 })).toBe(true);
+    });
+
+    it('menolak pointer di luar area kantor', () => {
+        expect(grid.isInside(grid.worldToGrid(-16, -16))).toBe(false);
+        expect(grid.isBlocked(grid.worldToGrid(-16, -16))).toBe(true);
+    });
+
+    it('menerima lantai sebagai destination', () => {
+        expect(grid.isInside({ col: 14, row: 11 })).toBe(true);
+        expect(grid.isBlocked({ col: 14, row: 11 })).toBe(false);
+    });
+
+    it('pointer character tidak diperlakukan sebagai klik lantai', () => {
+        const agentSprite = { kind: 'agent-sprite' };
+
+        expect(pointerHitsAgentSprite([agentSprite], [agentSprite])).toBe(true);
+        expect(pointerHitsAgentSprite([], [agentSprite])).toBe(false);
+    });
+
+    it('destination baru menunggu movement aktif selesai', () => {
+        const grid = createOfficeLayoutGrid();
+        let moving = true;
+        let moveCalls = 0;
+        const oldDestination = { col: 11, row: 10 };
+        const newDestination = { col: 11, row: 11 };
+        const spritePosition = { x: 10.5 * TILE_SIZE, y: 10.5 * TILE_SIZE };
+        const oldDestinationWorld = grid.gridToWorld(oldDestination);
+        const newDestinationWorld = grid.gridToWorld(newDestination);
+        const agent = {
+            id: 'agent-manager',
+            gridPosition: { col: 10, row: 10 },
+            status: 'walking',
+            sprite: {
+                x: spritePosition.x,
+                y: spritePosition.y,
+            },
+            setPosition: (x: number, y: number) => {
+                agent.sprite.x = x;
+                agent.sprite.y = y;
+            },
+            finishWalking: () => undefined,
+        };
+        let updatePhase = 0;
+        let oldMovementFinished = false;
+        let oldMovementFinishedAtNewMove = false;
+        let positionAtNewMove: { x: number; y: number } | undefined;
+        const movement = {
+            isMoving: () => moving,
+            getOccupiedPositions: () => [],
+            update: () => {
+                updatePhase += 1;
+
+                if (updatePhase === 2) {
+                    moving = false;
+                    oldMovementFinished = true;
+                    agent.gridPosition = { ...oldDestination };
+                    agent.setPosition(
+                        oldDestinationWorld.x,
+                        oldDestinationWorld.y,
+                    );
+                }
+            },
+            moveAgent: () => {
+                moveCalls += 1;
+                oldMovementFinishedAtNewMove = oldMovementFinished;
+                positionAtNewMove = { ...agent.sprite };
+                moving = true;
+
+                return true;
+            },
+        };
+
+        const pathfinding = new PathfindingSystem(grid, movement as never);
+        const findPath = vi.spyOn(pathfinding, 'findPath');
+
+        expect(pathfinding.setDestination(agent as never, newDestination)).toBe(
+            true,
+        );
+
+        pathfinding.update(16, [agent as never]);
+        expect(moving).toBe(true);
+        expect(moveCalls).toBe(0);
+
+        pathfinding.update(16, [agent as never]);
+        expect(oldMovementFinishedAtNewMove).toBe(true);
+        expect(moving).toBe(true);
+        expect(moveCalls).toBe(1);
+        expect(findPath).toHaveBeenLastCalledWith(
+            oldDestination,
+            newDestination,
+            [],
+        );
+        expect(agent.gridPosition).toEqual(oldDestination);
+        expect(agent.sprite).toEqual(oldDestinationWorld);
+        expect(positionAtNewMove).toEqual(oldDestinationWorld);
+        expect(positionAtNewMove).not.toEqual(newDestinationWorld);
+    });
+
+    it.each(['working', 'thinking', 'idle'] as const)(
+        '%s dipulihkan setelah walking',
+        (workStatus) => {
+            const agent: {
+                workStatus: 'idle' | 'working' | 'thinking';
+                status: 'idle' | 'working' | 'thinking' | 'walking';
+            } = {
+                workStatus: 'idle',
+                status: 'idle',
+            };
+
+            OfficeAgent.prototype.setWorkStatus.call(agent, workStatus);
+            OfficeAgent.prototype.setStatus.call(agent, 'walking');
+
+            expect(agent.status).toBe('walking');
+            expect(agent.workStatus).toBe(workStatus);
+
+            OfficeAgent.prototype.finishWalking.call(agent);
+
+            expect(agent.status).toBe(workStatus);
+        },
+    );
+});

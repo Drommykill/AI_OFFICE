@@ -10,13 +10,15 @@ import {
 } from '../config/office-config';
 import type { AgentRole } from '../config/office-config';
 import { OfficeAgent } from '../entities/office-agent';
+import type { AgentStatus } from '../entities/office-agent';
 import { MovementSystem } from '../systems/movement-system';
 import type { MovementDirection } from '../systems/movement-system';
+import type { OfficeGrid } from '../systems/office-grid';
 import {
     createOfficeLayoutGrid,
     getSeatPosition,
 } from '../systems/office-grid';
-import type { OfficeGrid } from '../systems/office-grid';
+import { pointerHitsAgentSprite } from '../systems/office-grid';
 import { PathfindingSystem } from '../systems/pathfinding-system';
 import { generateOfficeTextures } from '../utils/pixel-textures';
 
@@ -29,6 +31,10 @@ export class OfficeScene extends Phaser.Scene {
     private selectedAgent: OfficeAgent | null = null;
     private selectionIndicator: Phaser.GameObjects.Graphics | null = null;
     private feedbackText: Phaser.GameObjects.Text | null = null;
+    private feedbackTimer: Phaser.Time.TimerEvent | null = null;
+    private pointerDownHandler:
+        ((pointer: Phaser.Input.Pointer) => void) | null = null;
+    private selectedAgentStatus: AgentStatus | null = null;
     private animTimer = 0;
 
     public constructor() {
@@ -57,6 +63,14 @@ export class OfficeScene extends Phaser.Scene {
         this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
             this.scale.off('resize', this.configureCamera, this);
 
+            if (this.pointerDownHandler) {
+                this.input.off('pointerdown', this.pointerDownHandler);
+            }
+
+            this.feedbackTimer?.remove(false);
+            this.feedbackText?.destroy();
+            this.selectionIndicator?.destroy();
+
             for (const agent of this.agents) {
                 this.movementSystem.unregisterAgent(agent);
             }
@@ -66,6 +80,7 @@ export class OfficeScene extends Phaser.Scene {
     public override update(_time: number, delta: number): void {
         this.pathfindingSystem.update(delta, this.agents);
         this.updateSelectionIndicator();
+        this.notifySelectedAgentStatus();
 
         this.animTimer += delta;
 
@@ -203,7 +218,14 @@ export class OfficeScene extends Phaser.Scene {
     }
 
     private configurePointerInteraction(): void {
-        this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+        this.pointerDownHandler = (pointer: Phaser.Input.Pointer) => {
+            const hitObjects = this.input.hitTestPointer(pointer);
+            const agentSprites = this.agents.map((agent) => agent.sprite);
+
+            if (pointerHitsAgentSprite(hitObjects, agentSprites)) {
+                return;
+            }
+
             if (!this.selectedAgent) {
                 return;
             }
@@ -244,7 +266,9 @@ export class OfficeScene extends Phaser.Scene {
                     pointer.worldY,
                 );
             }
-        });
+        };
+
+        this.input.on('pointerdown', this.pointerDownHandler);
     }
 
     private selectAgent(agent: OfficeAgent): void {
@@ -256,6 +280,7 @@ export class OfficeScene extends Phaser.Scene {
         }
 
         this.updateSelectionIndicator();
+        this.selectedAgentStatus = agent.status;
 
         const registryCallback = this.registry.get('onOfficeAgentSelected') as
             | ((agent: {
@@ -271,6 +296,34 @@ export class OfficeScene extends Phaser.Scene {
             name: agent.name,
             role: agent.role,
             status: agent.status,
+        });
+    }
+
+    private notifySelectedAgentStatus(): void {
+        if (!this.selectedAgent) {
+            return;
+        }
+
+        if (this.selectedAgentStatus === this.selectedAgent.status) {
+            return;
+        }
+
+        this.selectedAgentStatus = this.selectedAgent.status;
+
+        const registryCallback = this.registry.get('onOfficeAgentSelected') as
+            | ((agent: {
+                  id: string;
+                  name: string;
+                  role: AgentRole;
+                  status: string;
+              }) => void)
+            | undefined;
+
+        registryCallback?.({
+            id: this.selectedAgent.id,
+            name: this.selectedAgent.name,
+            role: this.selectedAgent.role,
+            status: this.selectedAgent.status,
         });
     }
 
@@ -313,9 +366,11 @@ export class OfficeScene extends Phaser.Scene {
             .setOrigin(0.5, 1)
             .setDepth(30);
 
-        this.time.delayedCall(1400, () => {
+        this.feedbackTimer?.remove(false);
+        this.feedbackTimer = this.time.delayedCall(1400, () => {
             this.feedbackText?.destroy();
             this.feedbackText = null;
+            this.feedbackTimer = null;
         });
     }
 

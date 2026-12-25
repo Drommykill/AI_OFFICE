@@ -85,7 +85,7 @@ export class MovementSystem {
 
                 agent.setPosition(movement.targetX, movement.targetY);
                 agent.gridPosition = { ...movement.targetGridPosition };
-                agent.setStatus('idle');
+                agent.finishWalking();
                 this.activeMovements.delete(agent.id);
                 agent.advanceFrame();
                 continue;

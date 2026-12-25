@@ -12,6 +12,7 @@ interface AStarNode {
 
 export class PathfindingSystem {
     private readonly agentPaths = new Map<string, GridPosition[]>();
+    private readonly pendingDestinations = new Map<string, GridPosition>();
 
     public constructor(
         private readonly grid: OfficeGrid,
@@ -125,12 +126,18 @@ export class PathfindingSystem {
     }
 
     public setDestination(agent: OfficeAgent, goal: GridPosition): boolean {
+        if (this.movement.isMoving(agent)) {
+            this.pendingDestinations.set(agent.id, { ...goal });
+
+            return true;
+        }
+
         const occupiedPositions = this.movement.getOccupiedPositions(agent.id);
         const path = this.findPath(agent.gridPosition, goal, occupiedPositions);
 
         if (path.length === 0) {
             this.agentPaths.delete(agent.id);
-            agent.setStatus('idle');
+            agent.finishWalking();
 
             return (
                 agent.gridPosition.col === goal.col &&
@@ -145,9 +152,10 @@ export class PathfindingSystem {
 
     public cancelDestination(agent: OfficeAgent): void {
         this.agentPaths.delete(agent.id);
+        this.pendingDestinations.delete(agent.id);
 
         if (!this.movement.isMoving(agent)) {
-            agent.setStatus('idle');
+            agent.finishWalking();
         }
     }
 
@@ -163,6 +171,28 @@ export class PathfindingSystem {
                 continue;
             }
 
+            const pendingDestination = this.pendingDestinations.get(agent.id);
+
+            if (pendingDestination) {
+                this.pendingDestinations.delete(agent.id);
+
+                const occupiedPositions = this.movement.getOccupiedPositions(
+                    agent.id,
+                );
+                const pendingPath = this.findPath(
+                    agent.gridPosition,
+                    pendingDestination,
+                    occupiedPositions,
+                );
+
+                if (pendingPath.length > 0) {
+                    this.agentPaths.set(agent.id, pendingPath);
+                } else {
+                    this.agentPaths.delete(agent.id);
+                    agent.finishWalking();
+                }
+            }
+
             const path = this.agentPaths.get(agent.id);
 
             if (!path || path.length === 0) {
@@ -170,7 +200,7 @@ export class PathfindingSystem {
                     this.agentPaths.delete(agent.id);
                 }
 
-                agent.setStatus('idle');
+                agent.finishWalking();
                 continue;
             }
 
@@ -178,7 +208,7 @@ export class PathfindingSystem {
 
             if (this.grid.isBlocked(nextPosition)) {
                 this.agentPaths.delete(agent.id);
-                agent.setStatus('idle');
+                agent.finishWalking();
                 continue;
             }
 
@@ -189,7 +219,7 @@ export class PathfindingSystem {
 
             if (!direction || !this.movement.moveAgent(agent, direction)) {
                 this.agentPaths.delete(agent.id);
-                agent.setStatus('idle');
+                agent.finishWalking();
                 continue;
             }
 

@@ -5,6 +5,13 @@ import {
     TILE_SIZE,
 } from '../config/office-config';
 
+export function pointerHitsAgentSprite(
+    hitObjects: readonly unknown[],
+    agentSprites: readonly unknown[],
+): boolean {
+    return hitObjects.some((hitObject) => agentSprites.includes(hitObject));
+}
+
 export interface GridPosition {
     col: number;
     row: number;
