@@ -19,9 +19,12 @@ export default function Office() {
                 <div className="mx-auto flex max-w-6xl flex-col gap-4">
                     <header className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#2e3047]/15 bg-white/80 px-4 py-3">
                         <div>
-                            <h1 className="text-lg font-semibold tracking-tight">AI Virtual Office</h1>
+                            <h1 className="text-lg font-semibold tracking-tight">
+                                AI Virtual Office
+                            </h1>
                             <p className="text-xs text-[#2e3047]/75">
-                                Milestone M2 — Visual kantor 2D pixel art (32x20 tile, 16px)
+                                Milestone M2 — Visual kantor 2D pixel art (32x20
+                                tile, 16px)
                             </p>
                         </div>
                         <div className="flex flex-wrap gap-1.5">

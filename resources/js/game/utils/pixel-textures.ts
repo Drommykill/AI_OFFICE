@@ -1,5 +1,10 @@
-﻿import Phaser from 'phaser';
-import { AGENT_VISUAL_SPECS, OFFICE_PALETTE, TILE_SIZE, type AgentVisualSpec } from '../config/office-config';
+﻿import type Phaser from 'phaser';
+import {
+    AGENT_VISUAL_SPECS,
+    OFFICE_PALETTE,
+    TILE_SIZE,
+} from '../config/office-config';
+import type { AgentVisualSpec } from '../config/office-config';
 
 function toHexColor(color: number): string {
     return `#${color.toString(16).padStart(6, '0')}`;
@@ -21,6 +26,7 @@ function createCanvasTexture(
     canvas.height = height;
 
     const ctx = canvas.getContext('2d');
+
     if (!ctx) {
         return;
     }
@@ -31,7 +37,11 @@ function createCanvasTexture(
     scene.textures.addCanvas(key, canvas);
 }
 
-function drawAgentSprite(ctx: CanvasRenderingContext2D, spec: AgentVisualSpec, frameIndex: 0 | 1): void {
+function drawAgentSprite(
+    ctx: CanvasRenderingContext2D,
+    spec: AgentVisualSpec,
+    frameIndex: 0 | 1,
+): void {
     const bobY = frameIndex === 1 ? -1 : 0;
 
     // Shadow
@@ -132,20 +142,38 @@ export function generateOfficeTextures(scene: Phaser.Scene): void {
         ctx.fillRect(5, 3, 6, 4);
     });
 
-    createCanvasTexture(scene, 'prop_rug', TILE_SIZE * 4, TILE_SIZE * 2, (ctx) => {
-        ctx.fillStyle = '#564759';
-        ctx.fillRect(0, 0, TILE_SIZE * 4, TILE_SIZE * 2);
-        ctx.fillStyle = toHexColor(OFFICE_PALETTE.highlightGold);
-        ctx.fillRect(2, 2, TILE_SIZE * 4 - 4, 1);
-        ctx.fillRect(2, TILE_SIZE * 2 - 3, TILE_SIZE * 4 - 4, 1);
-    });
+    createCanvasTexture(
+        scene,
+        'prop_rug',
+        TILE_SIZE * 4,
+        TILE_SIZE * 2,
+        (ctx) => {
+            ctx.fillStyle = '#564759';
+            ctx.fillRect(0, 0, TILE_SIZE * 4, TILE_SIZE * 2);
+            ctx.fillStyle = toHexColor(OFFICE_PALETTE.highlightGold);
+            ctx.fillRect(2, 2, TILE_SIZE * 4 - 4, 1);
+            ctx.fillRect(2, TILE_SIZE * 2 - 3, TILE_SIZE * 4 - 4, 1);
+        },
+    );
 
     for (const spec of AGENT_VISUAL_SPECS) {
-        createCanvasTexture(scene, `agent_${spec.role}_0`, TILE_SIZE, TILE_SIZE, (ctx) => {
-            drawAgentSprite(ctx, spec, 0);
-        });
-        createCanvasTexture(scene, `agent_${spec.role}_1`, TILE_SIZE, TILE_SIZE, (ctx) => {
-            drawAgentSprite(ctx, spec, 1);
-        });
+        createCanvasTexture(
+            scene,
+            `agent_${spec.role}_0`,
+            TILE_SIZE,
+            TILE_SIZE,
+            (ctx) => {
+                drawAgentSprite(ctx, spec, 0);
+            },
+        );
+        createCanvasTexture(
+            scene,
+            `agent_${spec.role}_1`,
+            TILE_SIZE,
+            TILE_SIZE,
+            (ctx) => {
+                drawAgentSprite(ctx, spec, 1);
+            },
+        );
     }
 }

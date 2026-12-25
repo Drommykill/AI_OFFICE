@@ -3,11 +3,27 @@ import { useEffect, useRef } from 'react';
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../game/config/office-config';
 import { OfficeScene } from '../game/scenes/office-scene';
 
-export function OfficeCanvas() {
+export interface OfficeCanvasSelectedAgent {
+    id: string;
+    name: string;
+    role: string;
+    status: string;
+}
+
+interface OfficeCanvasProps {
+    onSelectedAgentChange?: (agent: OfficeCanvasSelectedAgent | null) => void;
+    onInteractionFeedback?: (message: string) => void;
+}
+
+export function OfficeCanvas({
+    onSelectedAgentChange,
+    onInteractionFeedback,
+}: OfficeCanvasProps = {}) {
     const containerRef = useRef<HTMLDivElement | null>(null);
 
     useEffect(() => {
         const container = containerRef.current;
+
         if (!container) {
             return;
         }
@@ -21,6 +37,18 @@ export function OfficeCanvas() {
             antialias: false,
             roundPixels: true,
             backgroundColor: '#2e3047',
+            callbacks: {
+                preBoot: (game) => {
+                    game.registry.set(
+                        'onOfficeAgentSelected',
+                        onSelectedAgentChange,
+                    );
+                    game.registry.set(
+                        'onOfficeInteractionFeedback',
+                        onInteractionFeedback,
+                    );
+                },
+            },
             scene: [OfficeScene],
             scale: {
                 mode: Phaser.Scale.RESIZE,
@@ -33,7 +61,7 @@ export function OfficeCanvas() {
         return () => {
             game.destroy(true);
         };
-    }, []);
+    }, [onInteractionFeedback, onSelectedAgentChange]);
 
     return (
         <div

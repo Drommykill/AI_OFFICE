@@ -1,0 +1,80 @@
+import type Phaser from 'phaser';
+import { TILE_SIZE } from '../config/office-config';
+import type { AgentRole, AgentVisualSpec } from '../config/office-config';
+import type { GridPosition, OfficeGrid } from '../systems/office-grid';
+
+export type AgentStatus = 'idle' | 'working' | 'thinking' | 'walking';
+
+export interface OfficeAgentOptions {
+    id: string;
+    name: string;
+    role: AgentRole;
+    gridPosition: GridPosition;
+    status?: AgentStatus;
+}
+
+export class OfficeAgent {
+    public readonly id: string;
+    public readonly name: string;
+    public readonly role: AgentRole;
+    public readonly sprite: Phaser.GameObjects.Image;
+    public readonly label: Phaser.GameObjects.Text;
+
+    public gridPosition: GridPosition;
+    public status: AgentStatus;
+    public frameIndex: 0 | 1 = 0;
+
+    public constructor(
+        scene: Phaser.Scene,
+        spec: AgentVisualSpec,
+        options: OfficeAgentOptions,
+    ) {
+        const x = (spec.deskTile.col + 0.5) * TILE_SIZE;
+        const y = (spec.deskTile.row + 1.0) * TILE_SIZE;
+
+        this.id = options.id;
+        this.name = options.name;
+        this.role = options.role;
+        this.gridPosition = options.gridPosition;
+        this.status = options.status ?? 'idle';
+
+        this.sprite = scene.add
+            .image(x, y, `agent_${spec.role}_0`)
+            .setOrigin(0.5, 0.65);
+
+        this.label = scene.add
+            .text(x, y + 11, spec.label, {
+                fontFamily: 'monospace',
+                fontSize: '7px',
+                color: '#f2e8cf',
+                backgroundColor: '#2e3047',
+                padding: { x: 2, y: 1 },
+            })
+            .setOrigin(0.5, 0);
+    }
+
+    public setPosition(x: number, y: number): void {
+        this.sprite.setPosition(x, y);
+        this.label.setPosition(x, y + 11);
+    }
+
+    public setGridPosition(position: GridPosition, grid: OfficeGrid): void {
+        const worldPosition = grid.gridToWorld(position);
+        this.gridPosition = { ...position };
+        this.setPosition(worldPosition.x, worldPosition.y);
+    }
+
+    public setStatus(status: AgentStatus): void {
+        this.status = status;
+    }
+
+    public advanceFrame(): void {
+        this.frameIndex = this.frameIndex === 0 ? 1 : 0;
+        this.sprite.setTexture(`agent_${this.role}_${this.frameIndex}`);
+    }
+
+    public destroy(): void {
+        this.label.destroy();
+        this.sprite.destroy();
+    }
+}

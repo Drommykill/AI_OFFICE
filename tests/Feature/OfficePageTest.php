@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -13,4 +13,36 @@ it('renders the virtual office page', function () {
 it('keeps the welcome route intact', function () {
     $this->get('/w')
         ->assertOk();
+});
+
+it('renders the director dashboard page', function () {
+    $this->get('/director')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('director-dashboard')
+        );
+});
+
+it('renders the ai employees page', function () {
+    $this->get('/employees')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('ai-employees')
+        );
+});
+
+it('renders the manager chat page', function () {
+    $this->get('/manager')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('manager-chat')
+        );
+});
+
+it('renders the task management page', function () {
+    $this->get('/tasks')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('tasks')
+        );
 });
