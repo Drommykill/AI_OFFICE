@@ -24,7 +24,7 @@ const agents: AgentProfile[] = [
             'Coordination',
             'Reporting',
         ],
-        status: 'Not Connected',
+        status: 'Connected',
     },
     {
         id: 'researcher',

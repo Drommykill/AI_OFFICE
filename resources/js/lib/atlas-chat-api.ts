@@ -1,0 +1,137 @@
+export interface AtlasChatMessage {
+    id: number;
+    conversation_id: number;
+    sender_type: string;
+    agent_role: string | null;
+    role: string;
+    content: string;
+    metadata: Record<string, unknown> | null;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface AtlasConversation {
+    id: number;
+    title: string | null;
+    agent_role: string;
+    status: string;
+    metadata: Record<string, unknown> | null;
+    messages: AtlasChatMessage[];
+    created_at: string;
+    updated_at: string;
+}
+
+export interface WorkPlanTask {
+    id: string;
+    title: string;
+    assigned_role: string;
+    depends_on: string[];
+}
+
+export interface WorkPlanContent {
+    objective: string;
+    requirements: string[];
+    tasks: WorkPlanTask[];
+    expected_outputs: string[];
+    acceptance_criteria: string[];
+}
+
+export interface AtlasWorkPlan {
+    id: number;
+    conversation_id: number;
+    plan: WorkPlanContent;
+    status: 'draft' | 'approved' | 'rejected';
+    approved_at: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface ApiEnvelope<T> {
+    data: T;
+}
+
+const errorMessages: Record<string, string> = {
+    connection_failed:
+        'Tidak dapat terhubung ke Ollama. Pastikan Ollama berjalan, lalu coba lagi.',
+    model_not_found:
+        'Model AI belum tersedia di Ollama. Pastikan model yang dikonfigurasi sudah diunduh.',
+    timeout:
+        'Permintaan ke Ollama melewati batas waktu. Coba lagi atau gunakan model yang lebih ringan.',
+    http_error:
+        'Layanan AI sedang bermasalah. Silakan coba lagi sebentar lagi.',
+    invalid_response:
+        'Respons dari AI tidak valid. Silakan coba lagi atau periksa konfigurasi model.',
+    invalid_json:
+        'Atlas menghasilkan JSON work plan yang tidak valid. Silakan buat ulang work plan.',
+};
+
+export async function atlasChatRequest<T>(
+    url: string,
+    method = 'GET',
+    body?: Record<string, unknown>,
+): Promise<ApiEnvelope<T>> {
+    const response = await fetch(url, {
+        method,
+        headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    let payload:
+        | (ApiEnvelope<T> & {
+              message?: unknown;
+              error_type?: unknown;
+          })
+        | null = null;
+
+    try {
+        payload = (await response.json()) as ApiEnvelope<T> & {
+            message?: unknown;
+            error_type?: unknown;
+        };
+    } catch {
+        if (!response.ok) {
+            throw new Error(
+                'Server AI memberikan respons yang tidak valid. Silakan coba lagi.',
+            );
+        }
+
+        throw new Error(
+            'Respons server tidak dapat dibaca. Silakan coba lagi.',
+        );
+    }
+
+    if (!response.ok) {
+        throw new Error(
+            typeof payload?.message === 'string'
+                ? payload.message
+                : typeof payload?.error_type === 'string'
+                  ? (errorMessages[payload.error_type] ??
+                    'Permintaan ke Atlas tidak berhasil. Silakan coba lagi.')
+                  : 'Permintaan ke Atlas tidak berhasil. Silakan coba lagi.',
+        );
+    }
+
+    if (
+        payload === null ||
+        typeof payload !== 'object' ||
+        !('data' in payload)
+    ) {
+        throw new Error('Respons server tidak memiliki data yang diharapkan.');
+    }
+
+    return payload;
+}
+
+export function getAtlasChatErrorMessage(error: unknown): string {
+    if (error instanceof TypeError) {
+        return 'Tidak dapat terhubung ke server AI. Periksa koneksi aplikasi, lalu coba lagi.';
+    }
+
+    if (error instanceof Error) {
+        return error.message;
+    }
+
+    return 'Terjadi kesalahan saat menghubungi Atlas. Silakan coba lagi.';
+}

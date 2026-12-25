@@ -1,5 +1,6 @@
 ﻿import { Head } from '@inertiajs/react';
 import { useCallback, useState } from 'react';
+import { AtlasChatPanel } from '../components/AtlasChatPanel';
 import { OfficeCanvas } from '../components/office-canvas';
 import type { OfficeCanvasSelectedAgent } from '../components/office-canvas';
 
@@ -19,6 +20,7 @@ export default function Office() {
     const [interactionFeedback, setInteractionFeedback] = useState<
         string | null
     >(null);
+    const [isAtlasChatOpen, setIsAtlasChatOpen] = useState(false);
 
     const handleSelectedAgentChange = useCallback(
         (agent: OfficeCanvasSelectedAgent | null) => {
@@ -34,7 +36,7 @@ export default function Office() {
     return (
         <>
             <Head title="AI Virtual Office" />
-            <main className="min-h-screen bg-[#f2e8cf] p-4 text-[#2e3047] sm:p-6">
+            <main className="atlas-view-enter min-h-screen bg-[#f2e8cf] p-4 text-[#2e3047] sm:p-6">
                 <div className="mx-auto flex max-w-6xl flex-col gap-4">
                     <header className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#2e3047]/15 bg-white/80 px-4 py-3">
                         <div>
@@ -55,6 +57,23 @@ export default function Office() {
                                     {role}
                                 </span>
                             ))}
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    setIsAtlasChatOpen((isOpen) => !isOpen)
+                                }
+                                aria-expanded={isAtlasChatOpen}
+                                aria-controls={
+                                    isAtlasChatOpen
+                                        ? 'atlas-chat-panel'
+                                        : undefined
+                                }
+                                className="rounded-md bg-[#5aa9e6] px-3 py-1 text-[11px] font-semibold text-white transition hover:bg-[#5aa9e6]/90"
+                            >
+                                {isAtlasChatOpen
+                                    ? 'Tutup Atlas Chat'
+                                    : 'Chat dengan Atlas'}
+                            </button>
                         </div>
                     </header>
 
@@ -124,6 +143,9 @@ export default function Office() {
                     </section>
                 </div>
             </main>
+            {isAtlasChatOpen && (
+                <AtlasChatPanel onClose={() => setIsAtlasChatOpen(false)} />
+            )}
         </>
     );
 }

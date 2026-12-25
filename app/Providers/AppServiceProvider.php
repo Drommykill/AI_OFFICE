@@ -2,11 +2,15 @@
 
 namespace App\Providers;
 
+use App\Contracts\AiProviderInterface;
+use App\Services\Ai\FakeAiProvider;
+use App\Services\Ai\OllamaProvider;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use InvalidArgumentException;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -15,7 +19,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(AiProviderInterface::class, function ($app): AiProviderInterface {
+            return match (config('ai.default')) {
+                'ollama' => $app->make(OllamaProvider::class),
+                'fake' => $app->make(FakeAiProvider::class),
+                default => throw new InvalidArgumentException(
+                    'Unsupported AI provider configured: '.(string) config('ai.default'),
+                ),
+            };
+        });
     }
 
     /**

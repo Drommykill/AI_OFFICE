@@ -5,7 +5,7 @@ export interface AgentProfile {
     description: string;
     capabilities: string[];
     responsibilities: string[];
-    status: 'Not Connected';
+    status: 'Connected' | 'Not Connected';
 }
 
 interface AgentProfileCardProps {
@@ -48,9 +48,21 @@ export function AgentProfileCard({
                     </div>
                 </div>
 
-                <span className="flex shrink-0 items-center gap-1.5 rounded-md border border-slate-700/80 bg-slate-900/50 px-2 py-1 text-[10px] font-medium text-slate-400">
-                    <span className="h-1.5 w-1.5 rounded-full bg-slate-500" />
-                    Not Connected
+                <span
+                    className={`flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-medium ${
+                        agent.status === 'Connected'
+                            ? 'border-emerald-400/20 bg-emerald-400/[0.06] text-emerald-300'
+                            : 'border-slate-700/80 bg-slate-900/50 text-slate-400'
+                    }`}
+                >
+                    <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                            agent.status === 'Connected'
+                                ? 'bg-emerald-400'
+                                : 'bg-slate-500'
+                        }`}
+                    />
+                    {agent.status}
                 </span>
             </div>
 

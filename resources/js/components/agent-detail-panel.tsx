@@ -61,8 +61,20 @@ export function AgentDetailPanel({ agent }: AgentDetailPanelProps) {
                         Connection Status
                     </h2>
                     <div className="mt-3 flex items-center gap-2 rounded-md border border-slate-800 bg-slate-900/40 px-3 py-2">
-                        <span className="h-2 w-2 rounded-full bg-slate-500" />
-                        <span className="text-sm text-slate-400">
+                        <span
+                            className={`h-2 w-2 rounded-full ${
+                                agent.status === 'Connected'
+                                    ? 'bg-emerald-400'
+                                    : 'bg-slate-500'
+                            }`}
+                        />
+                        <span
+                            className={`text-sm ${
+                                agent.status === 'Connected'
+                                    ? 'text-emerald-300'
+                                    : 'text-slate-400'
+                            }`}
+                        >
                             {agent.status}
                         </span>
                     </div>

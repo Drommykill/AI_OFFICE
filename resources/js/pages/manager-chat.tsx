@@ -9,19 +9,22 @@ export default function ManagerChat() {
             <DirectorLayout
                 activeRoute="/manager"
                 title="Manager Chat"
-                subtitle="Atlas · Demo conversation"
+                subtitle="Atlas · Manager AI Virtual Office"
             >
                 <section className="mb-5 flex items-end justify-between gap-4">
                     <div>
-                        <p className="mb-1 text-xs font-medium tracking-[0.16em] text-cyan-400 uppercase">
-                            Director communication
+                        <p className="mb-1 text-[10px] font-semibold tracking-[0.18em] text-[#d6ac5f] uppercase">
+                            Komunikasi Direktur
                         </p>
                         <h1 className="text-2xl font-semibold text-white sm:text-3xl">
-                            Atlas Manager Chat
+                            Ruang Chat Atlas
                         </h1>
+                        <p className="mt-1 text-sm text-slate-400">
+                            Diskusikan pekerjaan dan rencana bersama Manager AI.
+                        </p>
                     </div>
-                    <span className="hidden rounded-md border border-slate-700 bg-slate-900/50 px-2.5 py-1 text-[10px] font-semibold tracking-[0.12em] text-slate-500 uppercase sm:inline-flex">
-                        Demo
+                    <span className="hidden border border-[#d6ac5f]/30 bg-[#d6ac5f]/[0.06] px-2.5 py-1 text-[9px] font-semibold tracking-[0.12em] text-[#d6ac5f] uppercase sm:inline-flex">
+                        Atlas / 01
                     </span>
                 </section>
 
