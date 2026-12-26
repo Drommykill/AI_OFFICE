@@ -6,6 +6,8 @@ export interface AtlasChatMessage {
     role: string;
     content: string;
     metadata: Record<string, unknown> | null;
+    status: 'pending' | 'processing' | 'completed' | 'failed';
+    error_type: string | null;
     created_at: string;
     updated_at: string;
 }
@@ -39,8 +41,10 @@ export interface WorkPlanContent {
 export interface AtlasWorkPlan {
     id: number;
     conversation_id: number;
-    plan: WorkPlanContent;
-    status: 'draft' | 'approved' | 'rejected';
+    plan: WorkPlanContent | null;
+    status:
+        'pending' | 'processing' | 'draft' | 'approved' | 'rejected' | 'failed';
+    error_type: string | null;
     approved_at: string | null;
     created_at: string;
     updated_at: string;
@@ -63,18 +67,47 @@ const errorMessages: Record<string, string> = {
         'Respons dari AI tidak valid. Silakan coba lagi atau periksa konfigurasi model.',
     invalid_json:
         'Atlas menghasilkan JSON work plan yang tidak valid. Silakan buat ulang work plan.',
+    provider_error:
+        'Atlas mengalami gangguan saat memproses permintaan. Silakan coba lagi.',
 };
+
+export function getAtlasChatErrorTypeMessage(
+    errorType: string | null | undefined,
+): string {
+    return errorType === undefined || errorType === null
+        ? 'Terjadi kesalahan saat menghubungi Atlas. Silakan coba lagi.'
+        : (errorMessages[errorType] ??
+              'Permintaan ke Atlas tidak berhasil. Silakan coba lagi.');
+}
+
+function getXsrfToken(): string | undefined {
+    if (typeof document === 'undefined') {
+        return undefined;
+    }
+
+    const cookie = document.cookie
+        .split(';')
+        .map((part) => part.trim())
+        .find((part) => part.startsWith('XSRF-TOKEN='));
+
+    return cookie === undefined
+        ? undefined
+        : decodeURIComponent(cookie.slice('XSRF-TOKEN='.length));
+}
 
 export async function atlasChatRequest<T>(
     url: string,
     method = 'GET',
     body?: Record<string, unknown>,
 ): Promise<ApiEnvelope<T>> {
+    const csrfToken = getXsrfToken();
     const response = await fetch(url, {
         method,
+        credentials: 'same-origin',
         headers: {
             Accept: 'application/json',
             'Content-Type': 'application/json',
+            ...(csrfToken === undefined ? {} : { 'X-XSRF-TOKEN': csrfToken }),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
     });

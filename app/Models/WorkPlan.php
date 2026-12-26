@@ -6,7 +6,14 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['conversation_id', 'plan', 'status', 'approved_at'])]
+#[Fillable([
+    'conversation_id',
+    'plan',
+    'status',
+    'approved_at',
+    'error_type',
+    'processing_at',
+])]
 class WorkPlan extends Model
 {
     /**
@@ -25,6 +32,7 @@ class WorkPlan extends Model
         return [
             'plan' => 'array',
             'approved_at' => 'immutable_datetime',
+            'processing_at' => 'immutable_datetime',
         ];
     }
 }

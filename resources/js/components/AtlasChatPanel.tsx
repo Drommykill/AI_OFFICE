@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import {
     atlasChatRequest,
     getAtlasChatErrorMessage,
+    getAtlasChatErrorTypeMessage,
 } from '../lib/atlas-chat-api';
 import type {
     AtlasWorkPlan,
@@ -53,11 +54,28 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
     const selectedWorkPlan =
         workPlans.find((workPlan) => workPlan.id === selectedWorkPlanId) ??
         null;
+    const pendingMessageKey = messages
+        .filter(
+            (message) =>
+                message.conversation_id === selectedConversationId &&
+                (message.status === 'pending' ||
+                    message.status === 'processing'),
+        )
+        .map((message) => message.id)
+        .join(',');
+    const pendingWorkPlanKey = workPlans
+        .filter(
+            (workPlan) =>
+                workPlan.status === 'pending' ||
+                workPlan.status === 'processing',
+        )
+        .map((workPlan) => workPlan.id)
+        .join(',');
 
     useEffect(() => {
         let isMounted = true;
 
-        atlasChatRequest<AtlasConversation[]>('/api/atlas/conversations')
+        atlasChatRequest<AtlasConversation[]>('/atlas/conversations')
             .then((response) => {
                 if (!isMounted) {
                     return;
@@ -87,6 +105,101 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
     }, []);
 
     useEffect(() => {
+        if (selectedConversationId === null || pendingMessageKey === '') {
+            return;
+        }
+
+        const conversationId = selectedConversationId;
+        let isMounted = true;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const messageIds = pendingMessageKey.split(',').map(Number);
+
+        async function pollMessages() {
+            try {
+                const updates = await Promise.all(
+                    messageIds.map((messageId) =>
+                        atlasChatRequest<{
+                            message: AtlasChatMessage;
+                            reply: AtlasChatMessage | null;
+                        }>(
+                            `/atlas/conversations/${conversationId}/messages/${messageId}`,
+                        ),
+                    ),
+                );
+
+                if (!isMounted) {
+                    return;
+                }
+
+                const updatedMessages = updates.flatMap((response) =>
+                    response.data.reply === null
+                        ? [response.data.message]
+                        : [response.data.message, response.data.reply],
+                );
+
+                setMessages((current) => {
+                    const byId = new Map(
+                        current.map((message) => [message.id, message]),
+                    );
+
+                    for (const message of updatedMessages) {
+                        byId.set(message.id, message);
+                    }
+
+                    return [...byId.values()].sort(
+                        (left, right) => left.id - right.id,
+                    );
+                });
+                setConversations((current) =>
+                    current.map((conversation) =>
+                        conversation.id === conversationId
+                            ? {
+                                  ...conversation,
+                                  messages: updatedMessages.reduce(
+                                      (existing, message) => {
+                                          const index = existing.findIndex(
+                                              (currentMessage) =>
+                                                  currentMessage.id ===
+                                                  message.id,
+                                          );
+
+                                          if (index === -1) {
+                                              return [...existing, message];
+                                          }
+
+                                          return existing.map(
+                                              (currentMessage, currentIndex) =>
+                                                  currentIndex === index
+                                                      ? message
+                                                      : currentMessage,
+                                          );
+                                      },
+                                      conversation.messages,
+                                  ),
+                              }
+                            : conversation,
+                    ),
+                );
+            } catch (pollError) {
+                if (isMounted) {
+                    setError(getAtlasChatErrorMessage(pollError));
+                }
+            }
+
+            if (isMounted) {
+                timer = setTimeout(() => void pollMessages(), 1500);
+            }
+        }
+
+        void pollMessages();
+
+        return () => {
+            isMounted = false;
+            clearTimeout(timer);
+        };
+    }, [pendingMessageKey, selectedConversationId]);
+
+    useEffect(() => {
         if (selectedConversationId === null) {
             return;
         }
@@ -94,7 +207,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
         let isMounted = true;
 
         atlasChatRequest<AtlasWorkPlan[]>(
-            `/api/atlas/conversations/${selectedConversationId}/work-plans`,
+            `/atlas/conversations/${selectedConversationId}/work-plans`,
         )
             .then((response) => {
                 if (!isMounted) {
@@ -129,6 +242,84 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
     }, [selectedConversationId]);
 
     useEffect(() => {
+        if (selectedConversationId === null || pendingWorkPlanKey === '') {
+            return;
+        }
+
+        const conversationId = selectedConversationId;
+        let isMounted = true;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const workPlanIds = pendingWorkPlanKey.split(',').map(Number);
+
+        async function pollWorkPlans() {
+            try {
+                const updates = await Promise.all(
+                    workPlanIds.map((workPlanId) =>
+                        atlasChatRequest<AtlasWorkPlan>(
+                            `/work-plans/${workPlanId}`,
+                        ),
+                    ),
+                );
+
+                if (!isMounted) {
+                    return;
+                }
+
+                setWorkPlansByConversation((current) => {
+                    const state = current[conversationId] ?? {
+                        plans: [],
+                        selectedId: null,
+                        error: null,
+                    };
+                    const updatedPlans = new Map(
+                        updates.map(({ data }) => [data.id, data]),
+                    );
+
+                    return {
+                        ...current,
+                        [conversationId]: {
+                            ...state,
+                            plans: state.plans.map(
+                                (workPlan) =>
+                                    updatedPlans.get(workPlan.id) ?? workPlan,
+                            ),
+                        },
+                    };
+                });
+            } catch (pollError) {
+                if (isMounted) {
+                    setWorkPlansByConversation((current) => {
+                        const state = current[conversationId];
+
+                        return state
+                            ? {
+                                  ...current,
+                                  [conversationId]: {
+                                      ...state,
+                                      error: getAtlasChatErrorMessage(
+                                          pollError,
+                                      ),
+                                  },
+                              }
+                            : current;
+                    });
+                }
+            }
+
+            if (isMounted) {
+                timer = setTimeout(() => void pollWorkPlans(), 1500);
+            }
+        }
+
+        void pollWorkPlans();
+
+        return () => {
+            isMounted = false;
+            clearTimeout(timer);
+        };
+    }, [pendingWorkPlanKey, selectedConversationId]);
+
+    useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, [isSending, messages]);
 
@@ -140,7 +331,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
 
         try {
             const response = await atlasChatRequest<AtlasConversation>(
-                `/api/atlas/conversations/${conversationId}`,
+                `/atlas/conversations/${conversationId}`,
             );
             setMessages(response.data.messages);
         } catch (loadError) {
@@ -156,7 +347,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
 
         try {
             const response = await atlasChatRequest<AtlasConversation>(
-                '/api/atlas/conversations',
+                '/atlas/conversations',
                 'POST',
                 {},
             );
@@ -182,7 +373,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
 
         try {
             const response = await atlasChatRequest<AtlasWorkPlan>(
-                `/api/atlas/conversations/${selectedConversationId}/work-plans`,
+                `/atlas/conversations/${selectedConversationId}/work-plans`,
                 'POST',
                 {},
             );
@@ -236,7 +427,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
 
         try {
             const response = await atlasChatRequest<AtlasWorkPlan>(
-                `/api/work-plans/${workPlan.id}/${action}`,
+                `/work-plans/${workPlan.id}/${action}`,
                 'POST',
                 {},
             );
@@ -296,18 +487,12 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
         setError(null);
 
         try {
-            const response = await atlasChatRequest<{
-                director_message: AtlasChatMessage;
-                atlas_message: AtlasChatMessage;
-            }>(
-                `/api/atlas/conversations/${selectedConversationId}/messages`,
+            const response = await atlasChatRequest<AtlasChatMessage>(
+                `/atlas/conversations/${selectedConversationId}/messages`,
                 'POST',
                 { content },
             );
-            const newMessages = [
-                response.data.director_message,
-                response.data.atlas_message,
-            ];
+            const newMessages = [response.data];
 
             setMessages((current) => [...current, ...newMessages]);
             setConversations((current) =>
@@ -519,7 +704,11 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                                             }`}
                                         >
                                             <span className="truncate">
-                                                {workPlan.plan.objective}
+                                                {workPlan.plan?.objective ??
+                                                    (workPlan.status ===
+                                                    'failed'
+                                                        ? 'Work plan gagal'
+                                                        : 'Atlas sedang menyusun...')}
                                             </span>
                                             <span className="shrink-0 text-[9px] uppercase opacity-70">
                                                 {workPlan.status}
@@ -535,110 +724,136 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                                 <div>
                                     <div className="flex items-start justify-between gap-2">
                                         <h3 className="text-xs font-semibold">
-                                            {selectedWorkPlan.plan.objective}
+                                            {selectedWorkPlan.plan?.objective ??
+                                                (selectedWorkPlan.status ===
+                                                'failed'
+                                                    ? 'Work plan gagal'
+                                                    : 'Atlas sedang menyusun work plan...')}
                                         </h3>
                                         <span className="shrink-0 rounded border border-[#2e3047]/15 px-1.5 py-0.5 text-[9px] uppercase">
                                             {selectedWorkPlan.status}
                                         </span>
                                     </div>
                                     <p className="mt-1 text-[10px] leading-4 text-[#2e3047]/60">
-                                        {selectedWorkPlan.plan.requirements.join(
+                                        {selectedWorkPlan.plan?.requirements.join(
                                             ' · ',
                                         )}
                                     </p>
                                 </div>
 
-                                <section>
-                                    <h4 className="text-[10px] font-semibold uppercase">
-                                        Tasks
-                                    </h4>
-                                    <ol className="mt-1.5 space-y-1.5">
-                                        {selectedWorkPlan.plan.tasks.map(
-                                            (task) => (
-                                                <li
-                                                    key={task.id}
-                                                    className="border-l border-[#5aa9e6]/60 pl-2 text-[10px] leading-4"
-                                                >
-                                                    <span className="font-medium">
-                                                        {task.title}
-                                                    </span>
-                                                    <span className="ml-1 text-[#2e3047]/60">
-                                                        / {task.assigned_role}
-                                                    </span>
-                                                    {task.depends_on.length >
-                                                        0 && (
-                                                        <span className="block text-[#2e3047]/55">
-                                                            Depends on:{' '}
-                                                            {task.depends_on.join(
-                                                                ', ',
+                                {selectedWorkPlan.plan ? (
+                                    <>
+                                        <section>
+                                            <h4 className="text-[10px] font-semibold uppercase">
+                                                Tasks
+                                            </h4>
+                                            <ol className="mt-1.5 space-y-1.5">
+                                                {selectedWorkPlan.plan.tasks.map(
+                                                    (task) => (
+                                                        <li
+                                                            key={task.id}
+                                                            className="border-l border-[#5aa9e6]/60 pl-2 text-[10px] leading-4"
+                                                        >
+                                                            <span className="font-medium">
+                                                                {task.title}
+                                                            </span>
+                                                            <span className="ml-1 text-[#2e3047]/60">
+                                                                /{' '}
+                                                                {
+                                                                    task.assigned_role
+                                                                }
+                                                            </span>
+                                                            {task.depends_on
+                                                                .length > 0 && (
+                                                                <span className="block text-[#2e3047]/55">
+                                                                    Depends on:{' '}
+                                                                    {task.depends_on.join(
+                                                                        ', ',
+                                                                    )}
+                                                                </span>
                                                             )}
-                                                        </span>
-                                                    )}
-                                                </li>
-                                            ),
-                                        )}
-                                    </ol>
-                                </section>
+                                                        </li>
+                                                    ),
+                                                )}
+                                            </ol>
+                                        </section>
 
-                                <div className="grid gap-2 text-[10px] leading-4">
-                                    <p>
-                                        <span className="font-semibold">
-                                            Output:{' '}
-                                        </span>
-                                        {selectedWorkPlan.plan.expected_outputs.join(
-                                            ' · ',
+                                        <div className="grid gap-2 text-[10px] leading-4">
+                                            <p>
+                                                <span className="font-semibold">
+                                                    Output:{' '}
+                                                </span>
+                                                {selectedWorkPlan.plan.expected_outputs.join(
+                                                    ' · ',
+                                                )}
+                                            </p>
+                                            <p>
+                                                <span className="font-semibold">
+                                                    Kriteria:{' '}
+                                                </span>
+                                                {selectedWorkPlan.plan.acceptance_criteria.join(
+                                                    ' · ',
+                                                )}
+                                            </p>
+                                        </div>
+                                    </>
+                                ) : selectedWorkPlan.status === 'failed' ? (
+                                    <p
+                                        role="alert"
+                                        className="text-xs leading-5 text-red-800"
+                                    >
+                                        {getAtlasChatErrorTypeMessage(
+                                            selectedWorkPlan.error_type,
                                         )}
                                     </p>
-                                    <p>
-                                        <span className="font-semibold">
-                                            Kriteria:{' '}
-                                        </span>
-                                        {selectedWorkPlan.plan.acceptance_criteria.join(
-                                            ' · ',
-                                        )}
+                                ) : (
+                                    <p className="text-xs text-[#2e3047]/60">
+                                        Permintaan masuk antrean. Model lokal
+                                        mungkin memerlukan waktu.
                                     </p>
-                                </div>
-
-                                {selectedWorkPlan.status === 'draft' && (
-                                    <div className="flex justify-end gap-2 border-t border-[#2e3047]/10 pt-2">
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                void updateWorkPlanStatus(
-                                                    selectedWorkPlan,
-                                                    'reject',
-                                                )
-                                            }
-                                            disabled={
-                                                updatingWorkPlanId !== null
-                                            }
-                                            className="rounded-md border border-red-800/20 px-2.5 py-1.5 text-[10px] font-medium text-red-800 transition hover:bg-red-50 disabled:opacity-50"
-                                        >
-                                            {updatingWorkPlanId ===
-                                            selectedWorkPlan.id
-                                                ? 'Menyimpan...'
-                                                : 'Reject'}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                void updateWorkPlanStatus(
-                                                    selectedWorkPlan,
-                                                    'approve',
-                                                )
-                                            }
-                                            disabled={
-                                                updatingWorkPlanId !== null
-                                            }
-                                            className="rounded-md bg-[#5aa9e6] px-2.5 py-1.5 text-[10px] font-semibold text-white transition hover:bg-[#5aa9e6]/90 disabled:opacity-50"
-                                        >
-                                            {updatingWorkPlanId ===
-                                            selectedWorkPlan.id
-                                                ? 'Menyimpan...'
-                                                : 'Approve'}
-                                        </button>
-                                    </div>
                                 )}
+
+                                {selectedWorkPlan.status === 'draft' &&
+                                    selectedWorkPlan.plan !== null && (
+                                        <div className="flex justify-end gap-2 border-t border-[#2e3047]/10 pt-2">
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    void updateWorkPlanStatus(
+                                                        selectedWorkPlan,
+                                                        'reject',
+                                                    )
+                                                }
+                                                disabled={
+                                                    updatingWorkPlanId !== null
+                                                }
+                                                className="rounded-md border border-red-800/20 px-2.5 py-1.5 text-[10px] font-medium text-red-800 transition hover:bg-red-50 disabled:opacity-50"
+                                            >
+                                                {updatingWorkPlanId ===
+                                                selectedWorkPlan.id
+                                                    ? 'Menyimpan...'
+                                                    : 'Reject'}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    void updateWorkPlanStatus(
+                                                        selectedWorkPlan,
+                                                        'approve',
+                                                    )
+                                                }
+                                                disabled={
+                                                    updatingWorkPlanId !== null
+                                                }
+                                                className="rounded-md bg-[#5aa9e6] px-2.5 py-1.5 text-[10px] font-semibold text-white transition hover:bg-[#5aa9e6]/90 disabled:opacity-50"
+                                            >
+                                                {updatingWorkPlanId ===
+                                                selectedWorkPlan.id
+                                                    ? 'Menyimpan...'
+                                                    : 'Approve'}
+                                            </button>
+                                        </div>
+                                    )}
                             </article>
                         )}
                     </div>
@@ -690,6 +905,23 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                                     <p className="whitespace-pre-wrap">
                                         {message.content}
                                     </p>
+                                    {message.status === 'pending' ||
+                                    message.status === 'processing' ? (
+                                        <p className="mt-2 text-xs leading-5 opacity-75">
+                                            {message.status === 'pending'
+                                                ? 'Menunggu worker antrean. Model lokal mungkin memerlukan waktu.'
+                                                : 'Atlas sedang menyusun jawaban. Mohon tunggu.'}
+                                        </p>
+                                    ) : message.status === 'failed' ? (
+                                        <p
+                                            role="alert"
+                                            className="mt-2 text-xs leading-5 text-red-200"
+                                        >
+                                            {getAtlasChatErrorTypeMessage(
+                                                message.error_type,
+                                            )}
+                                        </p>
+                                    ) : null}
                                 </article>
                             );
                         })

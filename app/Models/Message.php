@@ -5,8 +5,20 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['conversation_id', 'sender_type', 'agent_role', 'role', 'content', 'metadata'])]
+#[Fillable([
+    'conversation_id',
+    'sender_type',
+    'agent_role',
+    'role',
+    'content',
+    'metadata',
+    'status',
+    'error_type',
+    'processing_at',
+    'in_reply_to_message_id',
+])]
 class Message extends Model
 {
     /**
@@ -18,12 +30,21 @@ class Message extends Model
     }
 
     /**
+     * @return HasOne<Message, $this>
+     */
+    public function reply(): HasOne
+    {
+        return $this->hasOne(self::class, 'in_reply_to_message_id');
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
         return [
             'metadata' => 'array',
+            'processing_at' => 'immutable_datetime',
         ];
     }
 }

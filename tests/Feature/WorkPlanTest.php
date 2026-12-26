@@ -2,9 +2,12 @@
 
 use App\Contracts\AiProviderInterface;
 use App\Exceptions\AiProviderException;
+use App\Jobs\GenerateAtlasWorkPlanJob;
 use App\Models\Conversation;
 use App\Models\WorkPlan;
 use App\Services\Ai\FakeAiProvider;
+use App\Services\Ai\WorkPlanSchemaValidator;
+use Illuminate\Support\Facades\Queue;
 
 final class WorkPlanResponseFakeProvider extends FakeAiProvider
 {
@@ -12,6 +15,8 @@ final class WorkPlanResponseFakeProvider extends FakeAiProvider
      * @var array<string, mixed>
      */
     public array $lastOptions = [];
+
+    public int $generationCount = 0;
 
     public function __construct(private readonly string $responseContent) {}
 
@@ -21,6 +26,7 @@ final class WorkPlanResponseFakeProvider extends FakeAiProvider
      */
     public function generate(string $prompt, array $options = []): array
     {
+        $this->generationCount++;
         $this->lastOptions = $options;
 
         return [
@@ -68,6 +74,7 @@ beforeEach(function () {
 });
 
 it('generates and stores a valid work plan as a draft', function () {
+    Queue::fake();
     $conversation = Conversation::query()->create();
     $conversation->messages()->create([
         'sender_type' => 'director',
@@ -80,57 +87,80 @@ it('generates and stores a valid work plan as a draft', function () {
     $provider = bindWorkPlanResponse(json_encode($payload, JSON_THROW_ON_ERROR));
 
     $response = $this->postJson(
-        "/api/atlas/conversations/{$conversation->id}/work-plans",
-    )->assertCreated()
-        ->assertJsonPath('data.status', 'draft')
-        ->assertJsonPath('data.plan.objective', $payload['objective']);
+        "/atlas/conversations/{$conversation->id}/work-plans",
+    )->assertStatus(202)
+        ->assertJsonPath('data.status', 'pending');
+
+    Queue::assertPushed(GenerateAtlasWorkPlanJob::class, 1);
+    $this->getJson("/atlas/conversations/{$conversation->id}/work-plans")
+        ->assertOk()
+        ->assertJsonPath('data.0.status', 'pending');
+
+    Queue::pushed(GenerateAtlasWorkPlanJob::class)
+        ->first()
+        ->handle(app(AiProviderInterface::class), app(WorkPlanSchemaValidator::class));
+    Queue::pushed(GenerateAtlasWorkPlanJob::class)
+        ->first()
+        ->handle(app(AiProviderInterface::class), app(WorkPlanSchemaValidator::class));
 
     $workPlan = WorkPlan::query()->findOrFail($response->json('data.id'));
 
     expect($workPlan->conversation->is($conversation))->toBeTrue()
         ->and($workPlan->plan)->toBe($payload)
         ->and($workPlan->status)->toBe('draft')
+        ->and($provider->generationCount)->toBe(1)
         ->and($provider->lastOptions['format'])->toBe('json')
         ->and($provider->lastOptions['system'])->toContain('Bahasa Indonesia');
 
-    $this->getJson("/api/atlas/conversations/{$conversation->id}/work-plans")
+    $this->getJson("/atlas/conversations/{$conversation->id}/work-plans")
         ->assertOk()
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.id', $workPlan->id);
 });
 
-it('rejects invalid JSON without storing a work plan', function () {
+it('marks invalid JSON failed without storing a draft work plan', function () {
+    Queue::fake();
     $conversation = Conversation::query()->create();
     bindWorkPlanResponse('not JSON');
 
-    $this->postJson(
-        "/api/atlas/conversations/{$conversation->id}/work-plans",
-    )->assertUnprocessable()
-        ->assertJsonPath('error_type', AiProviderException::INVALID_JSON)
-        ->assertJsonPath(
-            'errors.plan.0',
-            'Respons AI harus berupa objek JSON yang valid.',
-        );
+    $response = $this->postJson(
+        "/atlas/conversations/{$conversation->id}/work-plans",
+    )->assertStatus(202)
+        ->assertJsonPath('data.status', 'pending');
 
-    expect($conversation->workPlans()->count())->toBe(0);
+    Queue::pushed(GenerateAtlasWorkPlanJob::class)
+        ->first()
+        ->handle(app(AiProviderInterface::class), app(WorkPlanSchemaValidator::class));
+
+    $workPlan = $conversation->workPlans()->findOrFail($response->json('data.id'));
+    expect($workPlan->status)->toBe('failed')
+        ->and($workPlan->error_type)->toBe(AiProviderException::INVALID_JSON)
+        ->and($workPlan->plan)->toBeNull();
 });
 
 it('rejects a work plan with an unsupported assigned role', function () {
+    Queue::fake();
     $conversation = Conversation::query()->create();
     $payload = validWorkPlanPayload();
     $payload['tasks'][0]['assigned_role'] = 'developer';
     bindWorkPlanResponse(json_encode($payload, JSON_THROW_ON_ERROR));
 
-    $this->postJson(
-        "/api/atlas/conversations/{$conversation->id}/work-plans",
-    )->assertUnprocessable()
-        ->assertJsonPath('error_type', AiProviderException::INVALID_RESPONSE)
-        ->assertJsonValidationErrors('tasks.0.assigned_role');
+    $response = $this->postJson(
+        "/atlas/conversations/{$conversation->id}/work-plans",
+    )->assertStatus(202);
 
-    expect($conversation->workPlans()->count())->toBe(0);
+    Queue::pushed(GenerateAtlasWorkPlanJob::class)
+        ->first()
+        ->handle(app(AiProviderInterface::class), app(WorkPlanSchemaValidator::class));
+
+    $workPlan = $conversation->workPlans()->findOrFail($response->json('data.id'));
+    expect($workPlan->status)->toBe('failed')
+        ->and($workPlan->error_type)->toBe(AiProviderException::INVALID_RESPONSE)
+        ->and($workPlan->plan)->toBeNull();
 });
 
 it('rejects missing references, self dependencies, and dependency cycles', function () {
+    Queue::fake();
     $conversation = Conversation::query()->create();
     $validPayload = validWorkPlanPayload();
 
@@ -146,12 +176,19 @@ it('rejects missing references, self dependencies, and dependency cycles', funct
     foreach ([$missingReference, $selfDependency, $cycle] as $payload) {
         bindWorkPlanResponse(json_encode($payload, JSON_THROW_ON_ERROR));
 
-        $this->postJson(
-            "/api/atlas/conversations/{$conversation->id}/work-plans",
-        )->assertUnprocessable();
+        $response = $this->postJson(
+            "/atlas/conversations/{$conversation->id}/work-plans",
+        )->assertStatus(202);
+
+        Queue::pushed(GenerateAtlasWorkPlanJob::class)
+            ->last()
+            ->handle(app(AiProviderInterface::class), app(WorkPlanSchemaValidator::class));
+
+        expect(WorkPlan::query()->findOrFail($response->json('data.id'))->status)
+            ->toBe('failed');
     }
 
-    expect($conversation->workPlans()->count())->toBe(0);
+    expect($conversation->workPlans()->where('status', 'draft')->count())->toBe(0);
 });
 
 it('approves a draft without executing its tasks', function () {
@@ -161,7 +198,7 @@ it('approves a draft without executing its tasks', function () {
         'status' => 'draft',
     ]);
 
-    $response = $this->postJson("/api/work-plans/{$workPlan->id}/approve")
+    $response = $this->postJson("/work-plans/{$workPlan->id}/approve")
         ->assertOk()
         ->assertJsonPath('data.status', 'approved');
 
@@ -178,7 +215,7 @@ it('rejects a draft without executing its tasks', function () {
         'status' => 'draft',
     ]);
 
-    $this->postJson("/api/work-plans/{$workPlan->id}/reject")
+    $this->postJson("/work-plans/{$workPlan->id}/reject")
         ->assertOk()
         ->assertJsonPath('data.status', 'rejected')
         ->assertJsonPath('data.approved_at', null);
@@ -189,8 +226,9 @@ it('rejects a draft without executing its tasks', function () {
 });
 
 it('returns a structured provider error without storing an invalid plan', function () {
+    Queue::fake();
     $conversation = Conversation::query()->create();
-    $this->app->instance(AiProviderInterface::class, new class implements AiProviderInterface
+    $this->app->instance(AiProviderInterface::class, new class extends FakeAiProvider
     {
         public function generate(string $prompt, array $options = []): array
         {
@@ -203,15 +241,16 @@ it('returns a structured provider error without storing an invalid plan', functi
         }
     });
 
-    $this->postJson(
-        "/api/atlas/conversations/{$conversation->id}/work-plans",
-    )->assertStatus(503)
-        ->assertJsonPath(
-            'message',
-            'Model AI belum tersedia di Ollama. Pastikan model yang dikonfigurasi sudah diunduh.',
-        )
-        ->assertJsonPath('error_type', AiProviderException::MODEL_NOT_FOUND)
-        ->assertJsonStructure(['errors' => ['provider']]);
+    $response = $this->postJson(
+        "/atlas/conversations/{$conversation->id}/work-plans",
+    )->assertStatus(202);
 
-    expect($conversation->workPlans()->count())->toBe(0);
+    Queue::pushed(GenerateAtlasWorkPlanJob::class)
+        ->first()
+        ->handle(app(AiProviderInterface::class), app(WorkPlanSchemaValidator::class));
+
+    $workPlan = $conversation->workPlans()->findOrFail($response->json('data.id'));
+    expect($workPlan->status)->toBe('failed')
+        ->and($workPlan->error_type)->toBe(AiProviderException::MODEL_NOT_FOUND)
+        ->and($workPlan->plan)->toBeNull();
 });

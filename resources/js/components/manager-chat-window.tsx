@@ -3,6 +3,7 @@ import type { CSSProperties, FormEvent } from 'react';
 import {
     atlasChatRequest,
     getAtlasChatErrorMessage,
+    getAtlasChatErrorTypeMessage,
 } from '../lib/atlas-chat-api';
 import type {
     AtlasChatMessage,
@@ -27,11 +28,20 @@ export function ManagerChatWindow() {
         'checking' | 'connected' | 'offline'
     >('checking');
     const messagesEndRef = useRef<HTMLDivElement>(null);
+    const pendingMessageKey = messages
+        .filter(
+            (message) =>
+                message.conversation_id === selectedConversationId &&
+                (message.status === 'pending' ||
+                    message.status === 'processing'),
+        )
+        .map((message) => message.id)
+        .join(',');
 
     useEffect(() => {
         let isMounted = true;
 
-        atlasChatRequest<AtlasConversation[]>('/api/atlas/conversations')
+        atlasChatRequest<AtlasConversation[]>('/atlas/conversations')
             .then((response) => {
                 if (!isMounted) {
                     return;
@@ -66,6 +76,101 @@ export function ManagerChatWindow() {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, [isSending, messages]);
 
+    useEffect(() => {
+        if (selectedConversationId === null || pendingMessageKey === '') {
+            return;
+        }
+
+        let isMounted = true;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const messageIds = pendingMessageKey.split(',').map(Number);
+
+        async function pollMessages() {
+            try {
+                const updates = await Promise.all(
+                    messageIds.map((messageId) =>
+                        atlasChatRequest<{
+                            message: AtlasChatMessage;
+                            reply: AtlasChatMessage | null;
+                        }>(
+                            `/atlas/conversations/${selectedConversationId}/messages/${messageId}`,
+                        ),
+                    ),
+                );
+
+                if (!isMounted) {
+                    return;
+                }
+
+                const updatedMessages = updates.flatMap((response) =>
+                    response.data.reply === null
+                        ? [response.data.message]
+                        : [response.data.message, response.data.reply],
+                );
+
+                setMessages((current) => {
+                    const byId = new Map(
+                        current.map((message) => [message.id, message]),
+                    );
+
+                    for (const message of updatedMessages) {
+                        byId.set(message.id, message);
+                    }
+
+                    return [...byId.values()].sort(
+                        (left, right) => left.id - right.id,
+                    );
+                });
+                setConversations((current) =>
+                    current.map((conversation) =>
+                        conversation.id === selectedConversationId
+                            ? {
+                                  ...conversation,
+                                  messages: updatedMessages.reduce(
+                                      (existing, message) => {
+                                          const index = existing.findIndex(
+                                              (currentMessage) =>
+                                                  currentMessage.id ===
+                                                  message.id,
+                                          );
+
+                                          return index === -1
+                                              ? [...existing, message]
+                                              : existing.map(
+                                                    (
+                                                        currentMessage,
+                                                        currentIndex,
+                                                    ) =>
+                                                        currentIndex === index
+                                                            ? message
+                                                            : currentMessage,
+                                                );
+                                      },
+                                      conversation.messages,
+                                  ),
+                              }
+                            : conversation,
+                    ),
+                );
+            } catch (pollError) {
+                if (isMounted) {
+                    setError(getAtlasChatErrorMessage(pollError));
+                }
+            }
+
+            if (isMounted) {
+                timer = setTimeout(() => void pollMessages(), 1500);
+            }
+        }
+
+        void pollMessages();
+
+        return () => {
+            isMounted = false;
+            clearTimeout(timer);
+        };
+    }, [pendingMessageKey, selectedConversationId]);
+
     async function openConversation(conversationId: number) {
         setSelectedConversationId(conversationId);
         setActiveView('chat');
@@ -76,7 +181,7 @@ export function ManagerChatWindow() {
 
         try {
             const response = await atlasChatRequest<AtlasConversation>(
-                `/api/atlas/conversations/${conversationId}`,
+                `/atlas/conversations/${conversationId}`,
             );
 
             setConnectionStatus('connected');
@@ -96,7 +201,7 @@ export function ManagerChatWindow() {
 
         try {
             const response = await atlasChatRequest<AtlasConversation>(
-                '/api/atlas/conversations',
+                '/atlas/conversations',
                 'POST',
                 {},
             );
@@ -126,18 +231,12 @@ export function ManagerChatWindow() {
         setError(null);
 
         try {
-            const response = await atlasChatRequest<{
-                director_message: AtlasChatMessage;
-                atlas_message: AtlasChatMessage;
-            }>(
-                `/api/atlas/conversations/${selectedConversationId}/messages`,
+            const response = await atlasChatRequest<AtlasChatMessage>(
+                `/atlas/conversations/${selectedConversationId}/messages`,
                 'POST',
                 { content },
             );
-            const newMessages = [
-                response.data.director_message,
-                response.data.atlas_message,
-            ];
+            const newMessages = [response.data];
 
             setConnectionStatus('connected');
             setMessages((current) => [...current, ...newMessages]);
@@ -418,6 +517,29 @@ export function ManagerChatWindow() {
                                                 <p className="whitespace-pre-wrap">
                                                     {message.content}
                                                 </p>
+                                                {message.status === 'pending' ||
+                                                message.status ===
+                                                    'processing' ? (
+                                                    <p
+                                                        className="mt-2 text-xs leading-5 text-[#d6ac5f]"
+                                                        role="status"
+                                                    >
+                                                        {message.status ===
+                                                        'pending'
+                                                            ? 'Menunggu worker antrean. Model lokal mungkin memerlukan waktu.'
+                                                            : 'Atlas sedang menyusun jawaban. Mohon tunggu.'}
+                                                    </p>
+                                                ) : message.status ===
+                                                  'failed' ? (
+                                                    <p
+                                                        className="mt-2 text-xs leading-5 text-rose-300"
+                                                        role="alert"
+                                                    >
+                                                        {getAtlasChatErrorTypeMessage(
+                                                            message.error_type,
+                                                        )}
+                                                    </p>
+                                                ) : null}
                                             </div>
                                             <span
                                                 className={`mt-1 px-1 text-[9px] text-slate-500 ${

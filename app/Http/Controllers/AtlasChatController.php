@@ -2,21 +2,19 @@
 
 namespace App\Http\Controllers;
 
-use App\Contracts\AiProviderInterface;
-use App\Exceptions\AiProviderException;
 use App\Http\Resources\ConversationResource;
 use App\Http\Resources\MessageResource;
+use App\Jobs\GenerateAtlasReplyJob;
 use App\Models\Conversation;
+use App\Models\Message;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 
 class AtlasChatController extends Controller
 {
-    public function __construct(private readonly AiProviderInterface $aiProvider) {}
-
     public function index(): AnonymousResourceCollection
     {
         $conversations = Conversation::query()
@@ -70,43 +68,43 @@ class AtlasChatController extends Controller
             'content' => ['required', 'string', 'max:4000'],
         ]);
 
-        $directorMessage = $conversation->messages()->create([
-            'sender_type' => 'director',
-            'agent_role' => 'atlas',
-            'role' => 'user',
-            'content' => $validated['content'],
-        ]);
-
-        try {
-            $reply = $this->aiProvider->generate($validated['content'], [
-                'system' => 'Kamu adalah Atlas, Manager AI Virtual Office. Jawab selalu dalam Bahasa Indonesia yang jelas, ringkas, profesional, dan membantu. Bantu Director mengoordinasikan pekerjaan tim virtual. Jika perlu, ajukan pertanyaan klarifikasi dan jangan mengarang informasi yang tidak tersedia.',
-            ]);
-        } catch (AiProviderException $exception) {
-            Log::warning('Atlas chat provider failed to generate a reply.', [
-                'provider' => config('ai.default', 'ollama'),
-                'model' => $exception->model ?? config('ai.ollama.models.atlas'),
-                'error_type' => $exception->errorType,
-                'conversation_id' => $conversation->getKey(),
+        $directorMessage = DB::transaction(function () use ($conversation, $validated): Message {
+            $message = $conversation->messages()->create([
+                'sender_type' => 'director',
+                'agent_role' => 'atlas',
+                'role' => 'user',
+                'content' => $validated['content'],
+                'status' => 'pending',
             ]);
 
-            return response()->json([
-                'message' => $exception->publicMessage().' Pesan Anda tersimpan; silakan coba lagi.',
-                'error_type' => $exception->errorType,
-            ], $exception->responseStatus());
-        }
+            GenerateAtlasReplyJob::dispatch($message->getKey())
+                ->onConnection('database')
+                ->afterCommit();
 
-        $atlasMessage = $conversation->messages()->create([
-            'sender_type' => 'agent',
-            'agent_role' => 'atlas',
-            'role' => 'assistant',
-            'content' => $reply['content'],
-            'metadata' => ['model' => $reply['model']],
-        ]);
+            return $message;
+        });
+
+        return response()->json([
+            'data' => (new MessageResource($directorMessage))->resolve($request),
+        ], 202);
+    }
+
+    public function showMessage(
+        Request $request,
+        Conversation $conversation,
+        Message $message,
+    ): JsonResponse {
+        $this->ensureAtlasConversation($conversation);
+        abort_unless($message->conversation_id === $conversation->id, 404);
+
+        $message->load('reply');
 
         return response()->json([
             'data' => [
-                'director_message' => (new MessageResource($directorMessage))->resolve($request),
-                'atlas_message' => (new MessageResource($atlasMessage))->resolve($request),
+                'message' => (new MessageResource($message))->resolve($request),
+                'reply' => $message->reply === null
+                    ? null
+                    : (new MessageResource($message->reply))->resolve($request),
             ],
         ]);
     }

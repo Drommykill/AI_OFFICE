@@ -24,9 +24,29 @@ describe('pesan error Atlas Chat', () => {
             ),
         );
 
-        await expect(atlasChatRequest('/api/atlas/conversations')).rejects.toThrow(
+        await expect(atlasChatRequest('/atlas/conversations')).rejects.toThrow(
             'Model AI belum tersedia di Ollama.',
         );
+    });
+
+    it('sends the decoded Laravel CSRF cookie on same-origin requests', async () => {
+        vi.stubGlobal('document', {
+            cookie: 'XSRF-TOKEN=csrf%2Btoken',
+        });
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValue(
+                new Response(JSON.stringify({ data: [] }), { status: 200 }),
+            );
+        vi.stubGlobal('fetch', fetchMock);
+
+        await atlasChatRequest('/atlas/conversations', 'POST', {});
+
+        const [, request] = fetchMock.mock.calls[0] as [string, RequestInit];
+        const headers = new Headers(request.headers);
+
+        expect(headers.get('X-XSRF-TOKEN')).toBe('csrf+token');
+        expect(request.credentials).toBe('same-origin');
     });
 
     it('memberi panduan saat koneksi browser ke server gagal', () => {
