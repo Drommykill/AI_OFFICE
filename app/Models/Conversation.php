@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['title', 'agent_role', 'status', 'metadata'])]
+#[Fillable(['title', 'title_status', 'agent_role', 'status', 'metadata'])]
 class Conversation extends Model
 {
     /**

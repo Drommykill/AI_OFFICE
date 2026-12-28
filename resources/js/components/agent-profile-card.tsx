@@ -2,10 +2,18 @@ export interface AgentProfile {
     id: string;
     name: string;
     role: string;
+    officeRole:
+        | 'manager'
+        | 'researcher'
+        | 'developer'
+        | 'designer'
+        | 'analyst'
+        | 'qa_tester'
+        | 'secretary';
     description: string;
     capabilities: string[];
     responsibilities: string[];
-    status: 'Connected' | 'Not Connected';
+    status: 'Connected' | 'Terkonfigurasi, belum bertugas';
 }
 
 interface AgentProfileCardProps {

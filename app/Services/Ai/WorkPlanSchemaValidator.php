@@ -8,16 +8,6 @@ use Illuminate\Validation\ValidationException;
 
 class WorkPlanSchemaValidator
 {
-    private const ASSIGNED_ROLES = [
-        'atlas',
-        'nova',
-        'cipher',
-        'pixel',
-        'ledger',
-        'sentinel',
-        'grace',
-    ];
-
     /**
      * @return array{
      *     objective: string,
@@ -69,7 +59,7 @@ class WorkPlanSchemaValidator
             'tasks.*.assigned_role' => [
                 'required',
                 'string',
-                Rule::in(self::ASSIGNED_ROLES),
+                Rule::in(AgentRegistry::keys()),
             ],
             'tasks.*.depends_on' => ['present', 'array', 'list'],
             'tasks.*.depends_on.*' => [

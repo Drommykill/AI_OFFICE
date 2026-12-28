@@ -4,9 +4,12 @@ use App\Contracts\AiProviderInterface;
 use App\Exceptions\AiProviderException;
 use App\Jobs\GenerateAtlasReplyJob;
 use App\Jobs\GenerateAtlasWorkPlanJob;
+use App\Jobs\GenerateWorkPlanReportJob;
+use App\Jobs\RunWorkPlanTaskJob;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\WorkPlan;
+use App\Services\Ai\AgentRegistry;
 use App\Services\Ai\FakeAiProvider;
 use App\Services\Ai\WorkPlanSchemaValidator;
 use Illuminate\Support\Facades\Queue;
@@ -39,13 +42,13 @@ final class M4IntegrationFakeAiProvider extends FakeAiProvider
             'tasks' => [
                 [
                     'id' => 'draft-document',
-                    'title' => 'Usulkan pembuatan file tests/Feature/m4-generated-by-plan.php',
+                    'title' => 'Siapkan usulan artifact dalam payload',
                     'assigned_role' => 'atlas',
                     'depends_on' => [],
                 ],
             ],
             'expected_outputs' => ['Work plan yang disetujui.'],
-            'acceptance_criteria' => ['Tidak ada file yang dibuat saat plan disetujui.'],
+            'acceptance_criteria' => ['Artifact tetap berupa payload dan tidak menulis file.'],
         ], JSON_THROW_ON_ERROR);
 
         return [
@@ -60,7 +63,7 @@ beforeEach(function () {
     config(['ai.default' => 'fake']);
 });
 
-it('completes the Atlas conversation and work-plan approval flow without executing plan tasks', function () {
+it('approves the Atlas work plan and queues task execution without changing files', function () {
     Queue::fake();
     $provider = new M4IntegrationFakeAiProvider;
     app()->instance(AiProviderInterface::class, $provider);
@@ -83,7 +86,7 @@ it('completes the Atlas conversation and work-plan approval flow without executi
     Queue::assertPushed(GenerateAtlasReplyJob::class, 1);
     Queue::pushed(GenerateAtlasReplyJob::class)
         ->first()
-        ->handle(app(AiProviderInterface::class));
+        ->handle(app(AiProviderInterface::class), app(AgentRegistry::class));
 
     $history = $this->getJson("/atlas/conversations/{$conversationId}")
         ->assertOk()
@@ -104,7 +107,11 @@ it('completes the Atlas conversation and work-plan approval flow without executi
     Queue::assertPushed(GenerateAtlasWorkPlanJob::class, 1);
     Queue::pushed(GenerateAtlasWorkPlanJob::class)
         ->first()
-        ->handle(app(AiProviderInterface::class), app(WorkPlanSchemaValidator::class));
+        ->handle(
+            app(AiProviderInterface::class),
+            app(WorkPlanSchemaValidator::class),
+            app(AgentRegistry::class),
+        );
 
     $this->getJson("/work-plans/{$workPlanResponse->json('data.id')}")
         ->assertOk()
@@ -117,7 +124,12 @@ it('completes the Atlas conversation and work-plan approval flow without executi
 
     expect(WorkPlan::query()->findOrFail($workPlanId)->status)->toBe('approved')
         ->and(WorkPlan::query()->where('conversation_id', $conversationId)->count())->toBe(1)
+        ->and(WorkPlan::query()->findOrFail($workPlanId)->tasks()->firstOrFail()->status)
+        ->toBe('pending')
         ->and(file_exists($generatedFile))->toBeFalse();
+
+    Queue::assertPushed(RunWorkPlanTaskJob::class, 1);
+    Queue::assertNotPushed(GenerateWorkPlanReportJob::class);
 });
 
 it('returns a provider error and does not persist a work-plan draft', function () {
@@ -140,7 +152,11 @@ it('returns a provider error and does not persist a work-plan draft', function (
 
     Queue::pushed(GenerateAtlasWorkPlanJob::class)
         ->first()
-        ->handle(app(AiProviderInterface::class), app(WorkPlanSchemaValidator::class));
+        ->handle(
+            app(AiProviderInterface::class),
+            app(WorkPlanSchemaValidator::class),
+            app(AgentRegistry::class),
+        );
 
     $this->getJson("/work-plans/{$response->json('data.id')}")
         ->assertOk()

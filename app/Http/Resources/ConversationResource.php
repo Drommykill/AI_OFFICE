@@ -19,6 +19,7 @@ class ConversationResource extends JsonResource
         return [
             'id' => $this->id,
             'title' => $this->title,
+            'title_status' => $this->title_status,
             'agent_role' => $this->agent_role,
             'status' => $this->status,
             'metadata' => $this->metadata,

@@ -46,3 +46,11 @@ it('renders the task management page', function () {
             ->component('tasks')
         );
 });
+
+it('renders the AI meeting room page', function () {
+    $this->get('/meeting-room')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('meeting-room')
+        );
+});

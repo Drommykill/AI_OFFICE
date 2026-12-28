@@ -35,7 +35,7 @@ export default function DirectorDashboard() {
         <>
             <Head title="Director Dashboard" />
             <DirectorLayout>
-                <section className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                <section className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
                     <div>
                         <p className="mb-1 text-xs font-medium tracking-[0.16em] text-cyan-400 uppercase">
                             Director overview
@@ -49,8 +49,8 @@ export default function DirectorDashboard() {
                     </p>
                 </section>
 
-                <section className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    <article className="rounded-lg border border-slate-800 bg-[#0d192a] p-5">
+                <section className="mb-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+                    <article className="rounded-lg border border-slate-800 bg-[#0d192a] p-6">
                         <p className="text-xs font-medium text-slate-500">
                             AI Employees
                         </p>
@@ -64,7 +64,7 @@ export default function DirectorDashboard() {
                         </div>
                     </article>
 
-                    <article className="rounded-lg border border-slate-800 bg-[#0d192a] p-5">
+                    <article className="rounded-lg border border-slate-800 bg-[#0d192a] p-6">
                         <p className="text-xs font-medium text-slate-500">
                             Tasks Today
                         </p>
@@ -78,7 +78,7 @@ export default function DirectorDashboard() {
                         </div>
                     </article>
 
-                    <article className="rounded-lg border border-slate-800 bg-[#0d192a] p-5">
+                    <article className="rounded-lg border border-slate-800 bg-[#0d192a] p-6">
                         <p className="text-xs font-medium text-slate-500">
                             Completed
                         </p>
@@ -92,7 +92,7 @@ export default function DirectorDashboard() {
                         </div>
                     </article>
 
-                    <article className="rounded-lg border border-slate-800 bg-[#0d192a] p-5">
+                    <article className="rounded-lg border border-slate-800 bg-[#0d192a] p-6">
                         <p className="text-xs font-medium text-slate-500">
                             Office Status
                         </p>
@@ -105,7 +105,7 @@ export default function DirectorDashboard() {
                     </article>
                 </section>
 
-                <section className="grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,0.45fr)]">
+                <section className="grid gap-8 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,0.45fr)]">
                     <article className="min-w-0 overflow-hidden rounded-lg border border-slate-800 bg-[#0d192a]">
                         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
                             <div>
@@ -113,7 +113,7 @@ export default function DirectorDashboard() {
                                     Virtual Office Preview
                                 </h2>
                                 <p className="mt-1 text-xs text-slate-500">
-                                    Live M2 workspace
+                                    Interactive 2D workspace preview
                                 </p>
                             </div>
                             <a
@@ -128,7 +128,7 @@ export default function DirectorDashboard() {
                         </div>
                     </article>
 
-                    <div className="grid content-start gap-6">
+                    <div className="grid content-start gap-8">
                         <article className="rounded-lg border border-slate-800 bg-[#0d192a]">
                             <div className="border-b border-slate-800 px-5 py-4">
                                 <h2 className="text-sm font-semibold text-slate-100">
@@ -199,7 +199,7 @@ export default function DirectorDashboard() {
                     </div>
                 </section>
 
-                <section className="mt-6 grid gap-4 sm:grid-cols-3">
+                <section className="mt-8 grid gap-5 sm:grid-cols-3">
                     <article className="rounded-lg border border-slate-800 bg-[#0d192a] px-5 py-4">
                         <p className="text-xs text-slate-500">In Progress</p>
                         <p className="mt-2 text-xl font-semibold text-cyan-300">

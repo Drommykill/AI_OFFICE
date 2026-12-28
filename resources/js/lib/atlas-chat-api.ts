@@ -8,6 +8,7 @@ export interface AtlasChatMessage {
     metadata: Record<string, unknown> | null;
     status: 'pending' | 'processing' | 'completed' | 'failed';
     error_type: string | null;
+    error_message: string | null;
     created_at: string;
     updated_at: string;
 }
@@ -15,12 +16,48 @@ export interface AtlasChatMessage {
 export interface AtlasConversation {
     id: number;
     title: string | null;
+    title_status: 'idle' | 'pending' | 'completed' | 'failed';
     agent_role: string;
     status: string;
     metadata: Record<string, unknown> | null;
     messages: AtlasChatMessage[];
     created_at: string;
     updated_at: string;
+}
+
+export interface AtlasConversationTitle {
+    id: number;
+    title: string | null;
+    title_status: AtlasConversation['title_status'];
+}
+
+export function conversationNeedsAiTitle(
+    conversation: AtlasConversation,
+): boolean {
+    const title = conversation.title?.trim() ?? '';
+
+    return (
+        title === '' ||
+        /^(percakapan|conversation)(\s*(#|no\.?)?\s*\d+)?$/i.test(title)
+    );
+}
+
+export function getConversationTitleLabel(
+    conversation: AtlasConversation,
+): string {
+    if (!conversationNeedsAiTitle(conversation)) {
+        return conversation.title ?? 'Topik percakapan';
+    }
+
+    if (conversation.title_status === 'pending') {
+        return 'AI sedang menentukan topik...';
+    }
+
+    if (conversation.title_status === 'failed') {
+        return 'Judul belum tersedia';
+    }
+
+    return 'Percakapan baru';
 }
 
 export interface WorkPlanTask {
@@ -38,13 +75,46 @@ export interface WorkPlanContent {
     acceptance_criteria: string[];
 }
 
+export interface WorkPlanTaskRun {
+    id: number;
+    task_key: string;
+    title: string;
+    assigned_agent: string;
+    depends_on: string[];
+    status: 'pending' | 'processing' | 'completed' | 'failed' | 'blocked';
+    output_summary: string | null;
+    result_payload: {
+        evidence?: string[];
+        assumptions?: string[];
+        model?: string;
+    } | null;
+    artifact_payload: {
+        name: string;
+        media_type: string;
+        content: string;
+    } | null;
+    error_type: string | null;
+    error_message: string | null;
+}
+
 export interface AtlasWorkPlan {
     id: number;
     conversation_id: number;
     plan: WorkPlanContent | null;
+    tasks: WorkPlanTaskRun[];
+    report: string | null;
     status:
-        'pending' | 'processing' | 'draft' | 'approved' | 'rejected' | 'failed';
+        | 'pending'
+        | 'processing'
+        | 'draft'
+        | 'approved'
+        | 'summarizing'
+        | 'reporting'
+        | 'completed'
+        | 'rejected'
+        | 'failed';
     error_type: string | null;
+    error_message: string | null;
     approved_at: string | null;
     created_at: string;
     updated_at: string;

@@ -1,14 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
+import { useAtlasConversationTitles } from '../hooks/use-atlas-conversation-titles';
 import {
     atlasChatRequest,
+    conversationNeedsAiTitle,
     getAtlasChatErrorMessage,
     getAtlasChatErrorTypeMessage,
+    getConversationTitleLabel,
 } from '../lib/atlas-chat-api';
 import type {
     AtlasChatMessage,
     AtlasConversation,
+    AtlasConversationTitle,
 } from '../lib/atlas-chat-api';
+import { ConfirmDeleteDialog } from './confirm-delete-dialog';
+import { SuccessToast } from './success-toast';
 
 export function ManagerChatWindow() {
     const [conversations, setConversations] = useState<AtlasConversation[]>([]);
@@ -24,6 +30,10 @@ export function ManagerChatWindow() {
     const [isSending, setIsSending] = useState(false);
     const [activeView, setActiveView] = useState<'chat' | 'history'>('chat');
     const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const [conversationToDelete, setConversationToDelete] =
+        useState<AtlasConversation | null>(null);
+    const [isDeletingConversation, setIsDeletingConversation] = useState(false);
+    const [toastMessage, setToastMessage] = useState<string | null>(null);
     const [connectionStatus, setConnectionStatus] = useState<
         'checking' | 'connected' | 'offline'
     >('checking');
@@ -37,6 +47,40 @@ export function ManagerChatWindow() {
         )
         .map((message) => message.id)
         .join(',');
+    const activeConversation = conversations.find(
+        (conversation) => conversation.id === selectedConversationId,
+    );
+
+    const updateConversationTitles = useCallback(
+        (titles: AtlasConversationTitle[]) => {
+            const titleById = new Map(
+                titles.map(({ id, title, title_status }) => [
+                    id,
+                    { title, title_status },
+                ]),
+            );
+
+            setConversations((current) =>
+                current.map((conversation) => {
+                    const title = titleById.get(conversation.id);
+
+                    return title === undefined
+                        ? conversation
+                        : { ...conversation, ...title };
+                }),
+            );
+        },
+        [],
+    );
+    const handleTitleError = useCallback((message: string) => {
+        setError(message);
+    }, []);
+
+    useAtlasConversationTitles({
+        conversations,
+        onTitlesUpdated: updateConversationTitles,
+        onError: handleTitleError,
+    });
 
     useEffect(() => {
         let isMounted = true;
@@ -218,6 +262,42 @@ export function ManagerChatWindow() {
         }
     }
 
+    async function deleteConversation() {
+        if (conversationToDelete === null || isDeletingConversation) {
+            return;
+        }
+
+        const deletedConversationId = conversationToDelete.id;
+        setIsDeletingConversation(true);
+        setError(null);
+
+        try {
+            await atlasChatRequest<{ deleted: boolean }>(
+                `/atlas/conversations/${deletedConversationId}`,
+                'DELETE',
+            );
+
+            const remainingConversations = conversations.filter(
+                (conversation) => conversation.id !== deletedConversationId,
+            );
+            setConversations(remainingConversations);
+
+            if (selectedConversationId === deletedConversationId) {
+                const nextConversation = remainingConversations[0];
+                setSelectedConversationId(nextConversation?.id ?? null);
+                setMessages(nextConversation?.messages ?? []);
+                setIsLoadingMessages(false);
+            }
+
+            setConversationToDelete(null);
+            setToastMessage('Riwayat chat berhasil dihapus.');
+        } catch (deleteError) {
+            setError(getAtlasChatErrorMessage(deleteError));
+        } finally {
+            setIsDeletingConversation(false);
+        }
+    }
+
     async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
 
@@ -245,6 +325,11 @@ export function ManagerChatWindow() {
                     conversation.id === selectedConversationId
                         ? {
                               ...conversation,
+                              title_status: conversationNeedsAiTitle(
+                                  conversation,
+                              )
+                                  ? 'pending'
+                                  : conversation.title_status,
                               messages: [
                                   ...conversation.messages,
                                   ...newMessages,
@@ -378,41 +463,65 @@ export function ManagerChatWindow() {
                                     ];
 
                                 return (
-                                    <button
+                                    <article
                                         key={conversation.id}
-                                        type="button"
-                                        onClick={() =>
-                                            void openConversation(
-                                                conversation.id,
-                                            )
-                                        }
                                         style={
                                             {
                                                 '--menu-item-delay': `${Math.min(index, 6) * 55}ms`,
                                             } as CSSProperties
                                         }
-                                        className="atlas-view-enter group relative isolate overflow-hidden border border-white/10 bg-white/[0.03] p-4 text-left transition-[transform,border-color,background-color] duration-500 ease-[cubic-bezier(0.7,0,0.2,1)] before:absolute before:inset-0 before:-z-10 before:origin-left before:scale-x-0 before:bg-[#d6ac5f] before:transition-transform before:duration-500 before:ease-[cubic-bezier(0.7,0,0.2,1)] hover:-translate-y-1 hover:border-[#d6ac5f] hover:text-[#07101a] hover:before:scale-x-100"
+                                        className="atlas-view-enter group relative isolate overflow-hidden border border-white/10 bg-white/[0.03] text-left transition-[transform,border-color,background-color] duration-500 ease-[cubic-bezier(0.7,0,0.2,1)] before:absolute before:inset-0 before:-z-10 before:origin-left before:scale-x-0 before:bg-[#d6ac5f] before:transition-transform before:duration-500 before:ease-[cubic-bezier(0.7,0,0.2,1)] hover:-translate-y-1 hover:border-[#d6ac5f] hover:text-[#07101a] hover:before:scale-x-100"
                                     >
-                                        <span className="text-[9px] font-semibold tracking-[0.16em] text-[#d6ac5f] uppercase transition-colors group-hover:text-[#07101a]/70">
-                                            {String(index + 1).padStart(2, '0')}{' '}
-                                            / SESI ATLAS
-                                        </span>
-                                        <span className="mt-3 block truncate font-serif text-xl text-white transition-colors group-hover:text-[#07101a]">
-                                            {conversation.title ??
-                                                `Percakapan #${conversation.id}`}
-                                        </span>
-                                        <span className="mt-2 block min-h-10 text-xs leading-5 text-slate-400 transition-colors group-hover:text-[#07101a]/75">
-                                            {lastMessage?.content ??
-                                                'Belum ada pesan di percakapan ini.'}
-                                        </span>
-                                        <span className="mt-4 flex items-center justify-between border-t border-white/10 pt-3 text-[9px] font-semibold tracking-[0.12em] text-slate-500 uppercase transition-colors group-hover:border-[#07101a]/20 group-hover:text-[#07101a]/70">
-                                            <span>
-                                                {conversation.messages.length}{' '}
-                                                PESAN
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                void openConversation(
+                                                    conversation.id,
+                                                )
+                                            }
+                                            className="w-full p-4 pr-14 text-left"
+                                        >
+                                            <span className="text-[9px] font-semibold tracking-[0.16em] text-[#d6ac5f] uppercase transition-colors group-hover:text-[#07101a]/70">
+                                                {String(index + 1).padStart(
+                                                    2,
+                                                    '0',
+                                                )}{' '}
+                                                / SESI ATLAS
                                             </span>
-                                            <span>BUKA ↗</span>
-                                        </span>
-                                    </button>
+                                            <span className="mt-3 block truncate font-serif text-xl text-white transition-colors group-hover:text-[#07101a]">
+                                                {getConversationTitleLabel(
+                                                    conversation,
+                                                )}
+                                            </span>
+                                            <span className="mt-2 block min-h-10 text-xs leading-5 text-slate-400 transition-colors group-hover:text-[#07101a]/75">
+                                                {lastMessage?.content ??
+                                                    'Belum ada pesan di percakapan ini.'}
+                                            </span>
+                                            <span className="mt-4 flex items-center justify-between border-t border-white/10 pt-3 text-[9px] font-semibold tracking-[0.12em] text-slate-500 uppercase transition-colors group-hover:border-[#07101a]/20 group-hover:text-[#07101a]/70">
+                                                <span>
+                                                    {
+                                                        conversation.messages
+                                                            .length
+                                                    }{' '}
+                                                    PESAN
+                                                </span>
+                                                <span>BUKA ↗</span>
+                                            </span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setError(null);
+                                                setConversationToDelete(
+                                                    conversation,
+                                                );
+                                            }}
+                                            aria-label={`Hapus riwayat ${getConversationTitleLabel(conversation)}`}
+                                            className="absolute top-3 right-3 z-10 grid h-8 w-8 place-items-center border border-rose-300/20 bg-[#07101a]/80 text-rose-200 opacity-100 transition hover:border-rose-200/50 hover:bg-rose-400/15 sm:opacity-0 sm:group-hover:opacity-100"
+                                        >
+                                            ×
+                                        </button>
+                                    </article>
                                 );
                             })}
                         </div>
@@ -430,14 +539,11 @@ export function ManagerChatWindow() {
                                 Percakapan aktif
                             </p>
                             <p className="truncate text-xs text-slate-300">
-                                {conversations.find(
-                                    (conversation) =>
-                                        conversation.id ===
-                                        selectedConversationId,
-                                )?.title ??
-                                    (selectedConversationId
-                                        ? `Percakapan #${selectedConversationId}`
-                                        : 'Belum ada sesi aktif')}
+                                {activeConversation
+                                    ? getConversationTitleLabel(
+                                          activeConversation,
+                                      )
+                                    : 'Belum ada sesi aktif'}
                             </p>
                         </div>
                         <button
@@ -686,6 +792,20 @@ export function ManagerChatWindow() {
                     ))}
                 </div>
             </nav>
+
+            <ConfirmDeleteDialog
+                isOpen={conversationToDelete !== null}
+                title="Yakin ingin menghapus riwayat chat ini?"
+                description={`“${conversationToDelete ? getConversationTitleLabel(conversationToDelete) : ''}” beserta seluruh pesan dan work plan terkait akan dihapus permanen. Tindakan ini tidak bisa dibatalkan.`}
+                isDeleting={isDeletingConversation}
+                errorMessage={error}
+                onConfirm={() => void deleteConversation()}
+                onCancel={() => setConversationToDelete(null)}
+            />
+            <SuccessToast
+                message={toastMessage}
+                onClose={() => setToastMessage(null)}
+            />
         </section>
     );
 }

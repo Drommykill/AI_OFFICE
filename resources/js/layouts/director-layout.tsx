@@ -1,7 +1,17 @@
+import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { DirectorHeader } from '../components/director-header';
 import { DirectorSidebar } from '../components/director-sidebar';
 import { useWorkspaceTransition } from '../components/workspace-transition';
+
+const mobileNavigation = [
+    { label: 'Overview', href: '/director' },
+    { label: 'Employees', href: '/employees' },
+    { label: 'Chat', href: '/manager' },
+    { label: 'Meetings', href: '/meeting-room' },
+    { label: 'Tasks', href: '/tasks' },
+    { label: 'Office', href: '/office' },
+];
 
 interface DirectorLayoutProps {
     children: ReactNode;
@@ -27,8 +37,38 @@ export function DirectorLayout({
 
             <div className="min-h-screen lg:pl-[248px]">
                 <DirectorHeader title={title} subtitle={subtitle} />
-                <main className="px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
-                    <div className="atlas-view-enter mx-auto max-w-[1600px]">
+                <nav
+                    className="flex gap-1 overflow-x-auto border-b border-slate-800 bg-white px-3 py-2 lg:hidden"
+                    aria-label="Workspace navigation"
+                >
+                    {mobileNavigation.map((item) => {
+                        const active = item.href === activeRoute;
+
+                        return (
+                            <Link
+                                key={item.href}
+                                href={item.href}
+                                onClick={(event) =>
+                                    navigateWithTransition(
+                                        item.href,
+                                        item.label,
+                                        event,
+                                    )
+                                }
+                                aria-current={active ? 'page' : undefined}
+                                className={`shrink-0 rounded-md px-3 py-2 text-xs transition-colors ${
+                                    active
+                                        ? 'bg-[#edf1ed] font-semibold text-[#405748]'
+                                        : 'text-slate-400 hover:bg-slate-50 hover:text-slate-100'
+                                }`}
+                            >
+                                {item.label}
+                            </Link>
+                        );
+                    })}
+                </nav>
+                <main className="px-4 py-6 sm:px-8 sm:py-8 lg:px-10 lg:py-10">
+                    <div className="atlas-view-enter mx-auto max-w-[1440px]">
                         {children}
                     </div>
                 </main>

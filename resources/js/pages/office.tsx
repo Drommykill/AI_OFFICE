@@ -44,8 +44,7 @@ export default function Office() {
                                 AI Virtual Office
                             </h1>
                             <p className="text-xs text-[#2e3047]/75">
-                                Milestone M2 — Visual kantor 2D pixel art (32x20
-                                tile, 16px)
+                                Kantor 2D · 32 × 20 tile · 16 px
                             </p>
                         </div>
                         <div className="flex flex-wrap gap-1.5">

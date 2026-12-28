@@ -3,8 +3,10 @@
 use App\Contracts\AiProviderInterface;
 use App\Exceptions\AiProviderException;
 use App\Jobs\GenerateAtlasWorkPlanJob;
+use App\Jobs\RunWorkPlanTaskJob;
 use App\Models\Conversation;
 use App\Models\WorkPlan;
+use App\Services\Ai\AgentRegistry;
 use App\Services\Ai\FakeAiProvider;
 use App\Services\Ai\WorkPlanSchemaValidator;
 use Illuminate\Support\Facades\Queue;
@@ -98,10 +100,18 @@ it('generates and stores a valid work plan as a draft', function () {
 
     Queue::pushed(GenerateAtlasWorkPlanJob::class)
         ->first()
-        ->handle(app(AiProviderInterface::class), app(WorkPlanSchemaValidator::class));
+        ->handle(
+            app(AiProviderInterface::class),
+            app(WorkPlanSchemaValidator::class),
+            app(AgentRegistry::class),
+        );
     Queue::pushed(GenerateAtlasWorkPlanJob::class)
         ->first()
-        ->handle(app(AiProviderInterface::class), app(WorkPlanSchemaValidator::class));
+        ->handle(
+            app(AiProviderInterface::class),
+            app(WorkPlanSchemaValidator::class),
+            app(AgentRegistry::class),
+        );
 
     $workPlan = WorkPlan::query()->findOrFail($response->json('data.id'));
 
@@ -110,7 +120,9 @@ it('generates and stores a valid work plan as a draft', function () {
         ->and($workPlan->status)->toBe('draft')
         ->and($provider->generationCount)->toBe(1)
         ->and($provider->lastOptions['format'])->toBe('json')
-        ->and($provider->lastOptions['system'])->toContain('Bahasa Indonesia');
+        ->and($provider->lastOptions['system'])
+        ->toBe(app(AgentRegistry::class)->get('atlas')['work_plan_system_prompt'])
+        ->and($provider->lastOptions['model'])->toBe('qwen3:4b');
 
     $this->getJson("/atlas/conversations/{$conversation->id}/work-plans")
         ->assertOk()
@@ -130,7 +142,11 @@ it('marks invalid JSON failed without storing a draft work plan', function () {
 
     Queue::pushed(GenerateAtlasWorkPlanJob::class)
         ->first()
-        ->handle(app(AiProviderInterface::class), app(WorkPlanSchemaValidator::class));
+        ->handle(
+            app(AiProviderInterface::class),
+            app(WorkPlanSchemaValidator::class),
+            app(AgentRegistry::class),
+        );
 
     $workPlan = $conversation->workPlans()->findOrFail($response->json('data.id'));
     expect($workPlan->status)->toBe('failed')
@@ -151,7 +167,11 @@ it('rejects a work plan with an unsupported assigned role', function () {
 
     Queue::pushed(GenerateAtlasWorkPlanJob::class)
         ->first()
-        ->handle(app(AiProviderInterface::class), app(WorkPlanSchemaValidator::class));
+        ->handle(
+            app(AiProviderInterface::class),
+            app(WorkPlanSchemaValidator::class),
+            app(AgentRegistry::class),
+        );
 
     $workPlan = $conversation->workPlans()->findOrFail($response->json('data.id'));
     expect($workPlan->status)->toBe('failed')
@@ -182,7 +202,11 @@ it('rejects missing references, self dependencies, and dependency cycles', funct
 
         Queue::pushed(GenerateAtlasWorkPlanJob::class)
             ->last()
-            ->handle(app(AiProviderInterface::class), app(WorkPlanSchemaValidator::class));
+            ->handle(
+                app(AiProviderInterface::class),
+                app(WorkPlanSchemaValidator::class),
+                app(AgentRegistry::class),
+            );
 
         expect(WorkPlan::query()->findOrFail($response->json('data.id'))->status)
             ->toBe('failed');
@@ -191,7 +215,8 @@ it('rejects missing references, self dependencies, and dependency cycles', funct
     expect($conversation->workPlans()->where('status', 'draft')->count())->toBe(0);
 });
 
-it('approves a draft without executing its tasks', function () {
+it('approves a draft and queues only its ready tasks', function () {
+    Queue::fake();
     $conversation = Conversation::query()->create();
     $workPlan = $conversation->workPlans()->create([
         'plan' => validWorkPlanPayload(),
@@ -205,7 +230,14 @@ it('approves a draft without executing its tasks', function () {
     expect($response->json('data.approved_at'))->not->toBeNull()
         ->and($workPlan->refresh()->status)->toBe('approved')
         ->and($workPlan->approved_at)->not->toBeNull()
+        ->and($workPlan->tasks()->count())->toBe(2)
+        ->and($workPlan->tasks()->where('assigned_agent', 'nova')->firstOrFail()->status)
+        ->toBe('pending')
         ->and($conversation->messages()->count())->toBe(0);
+
+    Queue::assertPushed(RunWorkPlanTaskJob::class, 1);
+    expect(Queue::pushed(RunWorkPlanTaskJob::class)->first()->taskId)
+        ->toBe($workPlan->tasks()->where('task_key', 'research')->firstOrFail()->id);
 });
 
 it('rejects a draft without executing its tasks', function () {
@@ -247,7 +279,11 @@ it('returns a structured provider error without storing an invalid plan', functi
 
     Queue::pushed(GenerateAtlasWorkPlanJob::class)
         ->first()
-        ->handle(app(AiProviderInterface::class), app(WorkPlanSchemaValidator::class));
+        ->handle(
+            app(AiProviderInterface::class),
+            app(WorkPlanSchemaValidator::class),
+            app(AgentRegistry::class),
+        );
 
     $workPlan = $conversation->workPlans()->findOrFail($response->json('data.id'));
     expect($workPlan->status)->toBe('failed')

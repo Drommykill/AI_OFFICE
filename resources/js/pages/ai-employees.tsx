@@ -7,9 +7,10 @@ import { DirectorLayout } from '../layouts/director-layout';
 
 const agents: AgentProfile[] = [
     {
-        id: 'manager',
+        id: 'atlas',
         name: 'Atlas',
         role: 'Manager',
+        officeRole: 'manager',
         description:
             'Receives instructions from the Director, builds plans, divides tasks, coordinates agents, and prepares reports.',
         responsibilities: [
@@ -27,9 +28,10 @@ const agents: AgentProfile[] = [
         status: 'Connected',
     },
     {
-        id: 'researcher',
+        id: 'nova',
         name: 'Nova',
         role: 'Researcher',
+        officeRole: 'researcher',
         description:
             'Searches for information, analyzes requirements, and collects supporting references.',
         responsibilities: [
@@ -42,22 +44,24 @@ const agents: AgentProfile[] = [
             'Requirement analysis',
             'Reference collection',
         ],
-        status: 'Not Connected',
+        status: 'Terkonfigurasi, belum bertugas',
     },
     {
-        id: 'developer',
+        id: 'cipher',
         name: 'Cipher',
         role: 'Developer',
+        officeRole: 'developer',
         description:
             'Creates websites, writes code, and develops application features.',
         responsibilities: ['Create websites', 'Write code', 'Develop features'],
         capabilities: ['Web development', 'Coding', 'Feature implementation'],
-        status: 'Not Connected',
+        status: 'Terkonfigurasi, belum bertugas',
     },
     {
-        id: 'designer',
+        id: 'pixel',
         name: 'Pixel',
         role: 'Designer',
+        officeRole: 'designer',
         description:
             'Designs UI/UX, layouts, color systems, and the overall user experience.',
         responsibilities: [
@@ -71,12 +75,13 @@ const agents: AgentProfile[] = [
             'Color systems',
             'Prototyping',
         ],
-        status: 'Not Connected',
+        status: 'Terkonfigurasi, belum bertugas',
     },
     {
-        id: 'analyst',
+        id: 'ledger',
         name: 'Ledger',
         role: 'Analyst',
+        officeRole: 'analyst',
         description:
             'Analyzes data, requirements, and work results to produce actionable insights.',
         responsibilities: [
@@ -89,22 +94,24 @@ const agents: AgentProfile[] = [
             'Requirement analysis',
             'Result evaluation',
         ],
-        status: 'Not Connected',
+        status: 'Terkonfigurasi, belum bertugas',
     },
     {
-        id: 'qa-tester',
+        id: 'sentinel',
         name: 'Sentinel',
         role: 'QA Tester',
+        officeRole: 'qa_tester',
         description:
             'Tests features, finds bugs, and verifies the quality of completed work.',
         responsibilities: ['Test features', 'Find bugs', 'Check quality'],
         capabilities: ['Feature testing', 'Bug detection', 'Quality assurance'],
-        status: 'Not Connected',
+        status: 'Terkonfigurasi, belum bertugas',
     },
     {
-        id: 'secretary',
+        id: 'grace',
         name: 'Grace',
         role: 'Secretary',
+        officeRole: 'secretary',
         description:
             'Records decisions, documents work, and prepares organized reports.',
         responsibilities: [
@@ -117,7 +124,7 @@ const agents: AgentProfile[] = [
             'Documentation',
             'Report preparation',
         ],
-        status: 'Not Connected',
+        status: 'Terkonfigurasi, belum bertugas',
     },
 ];
 

@@ -26,6 +26,7 @@ class MessageResource extends JsonResource
             'metadata' => $this->metadata,
             'status' => $this->status,
             'error_type' => $this->error_type,
+            'error_message' => $this->error_message,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

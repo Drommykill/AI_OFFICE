@@ -6,6 +6,7 @@ use App\Contracts\AiProviderInterface;
 use App\Exceptions\AiProviderException;
 use App\Models\Message;
 use App\Models\WorkPlan;
+use App\Services\Ai\AgentRegistry;
 use App\Services\Ai\WorkPlanSchemaValidator;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -24,11 +25,14 @@ class GenerateAtlasWorkPlanJob implements ShouldQueue
 
     public int $tries = 2;
 
+    public int $backoff = 30;
+
     public function __construct(public readonly int $workPlanId) {}
 
     public function handle(
         AiProviderInterface $aiProvider,
         WorkPlanSchemaValidator $schemaValidator,
+        AgentRegistry $agentRegistry,
     ): void {
         if (! $this->claimForProcessing()) {
             return;
@@ -46,7 +50,6 @@ class GenerateAtlasWorkPlanJob implements ShouldQueue
             ->map(static fn (Message $message): string => "{$message->sender_type}: {$message->content}")
             ->implode("\n");
 
-        $systemPrompt = 'Kamu adalah Atlas, Manager AI Virtual Office. Susun work plan dalam Bahasa Indonesia. Keluarkan hanya satu objek JSON valid sesuai skema yang diminta, tanpa markdown atau teks tambahan. Work plan hanya untuk ditinjau dan disetujui; jangan mengeksekusi tugas, mengubah file atau kode, atau memicu tindakan apa pun.';
         $prompt = implode("\n", [
             'Buat work plan yang jelas dan dapat ditinjau berdasarkan konteks percakapan berikut.',
             'Objek JSON wajib memiliki key: objective, requirements, tasks, expected_outputs, acceptance_criteria.',
@@ -59,12 +62,17 @@ class GenerateAtlasWorkPlanJob implements ShouldQueue
         ]);
 
         try {
-            $response = $aiProvider->generate($prompt, [
-                'format' => 'json',
-                'system' => $systemPrompt,
-            ]);
+            $agent = $agentRegistry->get('atlas');
+            $response = $aiProvider->generate(
+                $prompt,
+                $agentRegistry->generateOptions(
+                    'atlas',
+                    $agent['work_plan_system_prompt'] ?? $agent['system_prompt'],
+                    ['format' => 'json'],
+                ),
+            );
         } catch (AiProviderException $exception) {
-            $this->markFailed($exception->errorType);
+            $this->markFailed($exception->errorType, $exception->publicMessage());
 
             Log::warning('Atlas work-plan job failed at the provider.', [
                 'provider' => config('ai.default', 'ollama'),
@@ -76,7 +84,10 @@ class GenerateAtlasWorkPlanJob implements ShouldQueue
 
             return;
         } catch (Throwable $exception) {
-            $this->markFailed(AiProviderException::PROVIDER_ERROR);
+            $this->markFailed(
+                AiProviderException::PROVIDER_ERROR,
+                'Atlas gagal menyusun work plan. Silakan periksa log aplikasi.',
+            );
 
             Log::error('Atlas work-plan job encountered an unexpected failure.', [
                 'provider' => config('ai.default', 'ollama'),
@@ -98,7 +109,10 @@ class GenerateAtlasWorkPlanJob implements ShouldQueue
                 JSON_THROW_ON_ERROR,
             );
         } catch (JsonException) {
-            $this->markFailed(AiProviderException::INVALID_JSON);
+            $this->markFailed(
+                AiProviderException::INVALID_JSON,
+                'Atlas menghasilkan JSON work plan yang tidak valid. Silakan buat ulang work plan.',
+            );
 
             Log::warning('Atlas work-plan job received invalid JSON.', [
                 'provider' => config('ai.default', 'ollama'),
@@ -114,7 +128,10 @@ class GenerateAtlasWorkPlanJob implements ShouldQueue
         try {
             $validatedPlan = $schemaValidator->validate($decodedPlan);
         } catch (ValidationException) {
-            $this->markFailed(AiProviderException::INVALID_RESPONSE);
+            $this->markFailed(
+                AiProviderException::INVALID_RESPONSE,
+                'Struktur work plan dari Atlas tidak valid. Silakan buat ulang work plan.',
+            );
 
             Log::warning('Atlas work-plan job received an invalid plan structure.', [
                 'provider' => config('ai.default', 'ollama'),
@@ -140,6 +157,7 @@ class GenerateAtlasWorkPlanJob implements ShouldQueue
                 'plan' => $validatedPlan,
                 'status' => 'draft',
                 'error_type' => null,
+                'error_message' => null,
                 'processing_at' => null,
             ]);
         });
@@ -147,7 +165,10 @@ class GenerateAtlasWorkPlanJob implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        $this->markFailed(AiProviderException::TIMEOUT);
+        $this->markFailed(
+            AiProviderException::TIMEOUT,
+            'Pembuatan work plan melewati batas waktu atau percobaan ulang telah habis.',
+        );
 
         $workPlan = WorkPlan::query()->find($this->workPlanId);
 
@@ -191,13 +212,14 @@ class GenerateAtlasWorkPlanJob implements ShouldQueue
                 'status' => 'processing',
                 'processing_at' => now(),
                 'error_type' => null,
+                'error_message' => null,
             ]);
 
             return true;
         });
     }
 
-    private function markFailed(string $errorType): void
+    private function markFailed(string $errorType, string $errorMessage): void
     {
         WorkPlan::query()
             ->whereKey($this->workPlanId)
@@ -205,6 +227,7 @@ class GenerateAtlasWorkPlanJob implements ShouldQueue
             ->update([
                 'status' => 'failed',
                 'error_type' => $errorType,
+                'error_message' => $errorMessage,
                 'processing_at' => null,
             ]);
     }

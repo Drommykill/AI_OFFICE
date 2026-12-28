@@ -58,7 +58,7 @@ export function AgentDetailPanel({ agent }: AgentDetailPanelProps) {
 
                 <section>
                     <h2 className="text-xs font-semibold text-slate-300">
-                        Connection Status
+                        Availability
                     </h2>
                     <div className="mt-3 flex items-center gap-2 rounded-md border border-slate-800 bg-slate-900/40 px-3 py-2">
                         <span
@@ -78,6 +78,15 @@ export function AgentDetailPanel({ agent }: AgentDetailPanelProps) {
                             {agent.status}
                         </span>
                     </div>
+                </section>
+
+                <section>
+                    <h2 className="text-xs font-semibold text-slate-300">
+                        2D Office Role
+                    </h2>
+                    <p className="mt-2 text-sm text-slate-400">
+                        {agent.officeRole}
+                    </p>
                 </section>
 
                 <section>

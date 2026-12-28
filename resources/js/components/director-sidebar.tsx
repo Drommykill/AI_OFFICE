@@ -5,10 +5,9 @@ const navigation = [
     { label: 'Overview', href: '/director' },
     { label: 'AI Employees', href: '/employees' },
     { label: 'Manager Chat', href: '/manager' },
+    { label: 'Ruang Rapat AI', href: '/meeting-room' },
     { label: 'Task Management', href: '/tasks' },
     { label: 'Virtual Office', href: '/office' },
-    { label: 'Workspace', disabled: true },
-    { label: 'Settings', disabled: true },
 ] as const;
 
 interface DirectorSidebarProps {
@@ -43,61 +42,20 @@ export function DirectorSidebar({
                     Workspace <span className="text-[#d6ac5f]">/ 01</span>
                 </p>
                 <div className="space-y-1.5">
-                    {navigation.map((item, index) => {
-                        if ('disabled' in item && item.disabled) {
-                            return (
-                                <span
-                                    key={item.label}
-                                    aria-disabled="true"
-                                    className="flex h-10 items-center gap-3 rounded-md px-3 text-[11px] text-slate-600"
-                                >
-                                    <span className="w-6 font-mono text-[9px] text-slate-700">
-                                        —
-                                    </span>
-                                    <span>{item.label}</span>
-                                    <span className="ml-auto text-[8px] tracking-[0.12em] uppercase">
-                                        Soon
-                                    </span>
-                                </span>
-                            );
-                        }
-
-                        const href = 'href' in item ? item.href : undefined;
-                        const active = href === activeRoute;
-
-                        if (!href) {
-                            return null;
-                        }
+                    {navigation.map((item) => {
+                        const active = item.href === activeRoute;
 
                         return (
                             <Link
-                                key={item.label}
-                                href={href}
+                                key={item.href}
+                                href={item.href}
                                 onClick={(event) =>
-                                    onNavigate(href, item.label, event)
+                                    onNavigate(item.href, item.label, event)
                                 }
                                 aria-current={active ? 'page' : undefined}
-                                style={{
-                                    animationDelay: `${index * 55}ms`,
-                                }}
-                                className={`workspace-nav-link group ${active ? 'is-active' : ''}`}
+                                className={`workspace-nav-link ${active ? 'is-active' : ''}`}
                             >
-                                <span
-                                    aria-hidden="true"
-                                    className="workspace-nav-link__wash"
-                                />
-                                <span className="relative w-6 font-mono text-[9px] text-[#d6ac5f]/70 transition-colors group-hover:text-[#f1d59c]">
-                                    {String(index + 1).padStart(2, '0')}
-                                </span>
-                                <span className="relative flex-1">
-                                    {item.label}
-                                </span>
-                                <span
-                                    aria-hidden="true"
-                                    className="relative text-sm text-[#d6ac5f] transition-transform duration-300 group-hover:translate-x-1"
-                                >
-                                    ↗
-                                </span>
+                                {item.label}
                             </Link>
                         );
                     })}

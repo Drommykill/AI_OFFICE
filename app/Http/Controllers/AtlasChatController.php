@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Resources\ConversationResource;
 use App\Http\Resources\MessageResource;
 use App\Jobs\GenerateAtlasReplyJob;
+use App\Jobs\GenerateConversationTitleJob;
 use App\Models\Conversation;
 use App\Models\Message;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -59,6 +60,72 @@ class AtlasChatController extends Controller
         return new ConversationResource($conversation);
     }
 
+    public function showTitle(Conversation $conversation): JsonResponse
+    {
+        $this->ensureAtlasConversation($conversation);
+
+        return response()->json([
+            'data' => [
+                'id' => $conversation->getKey(),
+                'title' => $conversation->title,
+                'title_status' => $conversation->title_status,
+            ],
+        ]);
+    }
+
+    public function requestTitle(Conversation $conversation): JsonResponse
+    {
+        $this->ensureAtlasConversation($conversation);
+
+        $titleStatus = DB::transaction(function () use ($conversation): string {
+            $conversation = Conversation::query()
+                ->lockForUpdate()
+                ->whereKey($conversation->getKey())
+                ->firstOrFail();
+
+            if (
+                ! GenerateConversationTitleJob::needsTitle($conversation->title)
+                || ! $conversation->messages()->exists()
+            ) {
+                return $conversation->title_status;
+            }
+
+            if ($conversation->title_status !== 'pending') {
+                $conversation->update(['title_status' => 'pending']);
+
+                GenerateConversationTitleJob::dispatch($conversation->getKey())
+                    ->onConnection('database')
+                    ->afterCommit();
+            }
+
+            return 'pending';
+        });
+
+        return response()->json([
+            'data' => [
+                'id' => $conversation->getKey(),
+                'title' => $conversation->title,
+                'title_status' => $titleStatus,
+            ],
+        ], $titleStatus === 'pending' ? 202 : 200);
+    }
+
+    public function destroy(Conversation $conversation): JsonResponse
+    {
+        $this->ensureAtlasConversation($conversation);
+
+        DB::transaction(function () use ($conversation): void {
+            $conversation = Conversation::query()
+                ->lockForUpdate()
+                ->whereKey($conversation->getKey())
+                ->firstOrFail();
+
+            $conversation->delete();
+        });
+
+        return response()->json(['data' => ['deleted' => true]]);
+    }
+
     public function storeMessage(Request $request, Conversation $conversation): JsonResponse
     {
         $this->ensureAtlasConversation($conversation);
@@ -69,6 +136,11 @@ class AtlasChatController extends Controller
         ]);
 
         $directorMessage = DB::transaction(function () use ($conversation, $validated): Message {
+            $conversation = Conversation::query()
+                ->lockForUpdate()
+                ->whereKey($conversation->getKey())
+                ->firstOrFail();
+
             $message = $conversation->messages()->create([
                 'sender_type' => 'director',
                 'agent_role' => 'atlas',
@@ -80,6 +152,17 @@ class AtlasChatController extends Controller
             GenerateAtlasReplyJob::dispatch($message->getKey())
                 ->onConnection('database')
                 ->afterCommit();
+
+            if (
+                GenerateConversationTitleJob::needsTitle($conversation->title)
+                && $conversation->title_status !== 'pending'
+            ) {
+                $conversation->update(['title_status' => 'pending']);
+
+                GenerateConversationTitleJob::dispatch($conversation->getKey())
+                    ->onConnection('database')
+                    ->afterCommit();
+            }
 
             return $message;
         });

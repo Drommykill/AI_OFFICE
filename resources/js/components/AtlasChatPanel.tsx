@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { useAtlasConversationTitles } from '../hooks/use-atlas-conversation-titles';
 import {
     atlasChatRequest,
+    conversationNeedsAiTitle,
     getAtlasChatErrorMessage,
     getAtlasChatErrorTypeMessage,
+    getConversationTitleLabel,
 } from '../lib/atlas-chat-api';
 import type {
     AtlasWorkPlan,
     AtlasChatMessage,
     AtlasConversation,
+    AtlasConversationTitle,
 } from '../lib/atlas-chat-api';
+import { ConfirmDeleteDialog } from './confirm-delete-dialog';
+import { SuccessToast } from './success-toast';
 
 interface AtlasChatPanelProps {
     onClose: () => void;
@@ -33,6 +39,10 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
     const [isLoadingMessages, setIsLoadingMessages] = useState(false);
     const [isCreatingConversation, setIsCreatingConversation] = useState(false);
     const [isSending, setIsSending] = useState(false);
+    const [conversationToDelete, setConversationToDelete] =
+        useState<AtlasConversation | null>(null);
+    const [isDeletingConversation, setIsDeletingConversation] = useState(false);
+    const [toastMessage, setToastMessage] = useState<string | null>(null);
     const [workPlansByConversation, setWorkPlansByConversation] = useState<
         Record<number, ConversationWorkPlanState>
     >({});
@@ -67,10 +77,43 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
         .filter(
             (workPlan) =>
                 workPlan.status === 'pending' ||
-                workPlan.status === 'processing',
+                workPlan.status === 'processing' ||
+                workPlan.status === 'approved' ||
+                workPlan.status === 'summarizing' ||
+                workPlan.status === 'reporting',
         )
         .map((workPlan) => workPlan.id)
         .join(',');
+    const updateConversationTitles = useCallback(
+        (titles: AtlasConversationTitle[]) => {
+            const titleById = new Map(
+                titles.map(({ id, title, title_status }) => [
+                    id,
+                    { title, title_status },
+                ]),
+            );
+
+            setConversations((current) =>
+                current.map((conversation) => {
+                    const title = titleById.get(conversation.id);
+
+                    return title === undefined
+                        ? conversation
+                        : { ...conversation, ...title };
+                }),
+            );
+        },
+        [],
+    );
+    const handleTitleError = useCallback((message: string) => {
+        setError(message);
+    }, []);
+
+    useAtlasConversationTitles({
+        conversations,
+        onTitlesUpdated: updateConversationTitles,
+        onError: handleTitleError,
+    });
 
     useEffect(() => {
         let isMounted = true;
@@ -363,6 +406,48 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
         }
     }
 
+    async function deleteConversation() {
+        if (conversationToDelete === null || isDeletingConversation) {
+            return;
+        }
+
+        const deletedConversationId = conversationToDelete.id;
+        setIsDeletingConversation(true);
+        setError(null);
+
+        try {
+            await atlasChatRequest<{ deleted: boolean }>(
+                `/atlas/conversations/${deletedConversationId}`,
+                'DELETE',
+            );
+
+            const remainingConversations = conversations.filter(
+                (conversation) => conversation.id !== deletedConversationId,
+            );
+            setConversations(remainingConversations);
+            setWorkPlansByConversation((current) => {
+                const next = { ...current };
+                delete next[deletedConversationId];
+
+                return next;
+            });
+
+            if (selectedConversationId === deletedConversationId) {
+                const nextConversation = remainingConversations[0];
+                setSelectedConversationId(nextConversation?.id ?? null);
+                setMessages(nextConversation?.messages ?? []);
+                setIsLoadingMessages(false);
+            }
+
+            setConversationToDelete(null);
+            setToastMessage('Riwayat chat berhasil dihapus.');
+        } catch (deleteError) {
+            setError(getAtlasChatErrorMessage(deleteError));
+        } finally {
+            setIsDeletingConversation(false);
+        }
+    }
+
     async function createWorkPlan() {
         if (!selectedConversationId || isGeneratingWorkPlan) {
             return;
@@ -500,6 +585,11 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                     conversation.id === selectedConversationId
                         ? {
                               ...conversation,
+                              title_status: conversationNeedsAiTitle(
+                                  conversation,
+                              )
+                                  ? 'pending'
+                                  : conversation.title_status,
                               messages: [
                                   ...conversation.messages,
                                   ...newMessages,
@@ -568,7 +658,14 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                 ) : (
                     <ul className="space-y-1">
                         {conversations.map((conversation) => (
-                            <li key={conversation.id}>
+                            <li
+                                key={conversation.id}
+                                className={`group flex items-center gap-1 rounded-md transition ${
+                                    conversation.id === selectedConversationId
+                                        ? 'bg-[#2e3047] text-[#f2e8cf]'
+                                        : 'hover:bg-white/70'
+                                }`}
+                            >
                                 <button
                                     type="button"
                                     aria-pressed={
@@ -578,15 +675,20 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                                     onClick={() =>
                                         void openConversation(conversation.id)
                                     }
-                                    className={`w-full rounded-md px-3 py-2 text-left text-xs transition ${
-                                        conversation.id ===
-                                        selectedConversationId
-                                            ? 'bg-[#2e3047] text-[#f2e8cf]'
-                                            : 'hover:bg-white/70'
-                                    }`}
+                                    className="min-w-0 flex-1 truncate rounded-md px-3 py-2 text-left text-xs"
                                 >
-                                    {conversation.title ??
-                                        `Percakapan #${conversation.id}`}
+                                    {getConversationTitleLabel(conversation)}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setError(null);
+                                        setConversationToDelete(conversation);
+                                    }}
+                                    aria-label={`Hapus riwayat ${getConversationTitleLabel(conversation)}`}
+                                    className="mr-1 grid h-7 w-7 shrink-0 place-items-center rounded border border-rose-300/20 text-xs text-rose-700 opacity-100 transition hover:border-rose-400/50 hover:bg-rose-100 sm:opacity-0 sm:group-hover:opacity-100"
+                                >
+                                    ×
                                 </button>
                             </li>
                         ))}
@@ -606,7 +708,8 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                             )}
                         </p>
                         <p className="mt-0.5 text-[10px] text-[#2e3047]/55">
-                            Persetujuan tidak menjalankan tugas.
+                            Persetujuan menjalankan sub-task terisolasi; tidak
+                            mengubah file secara otomatis.
                         </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -802,15 +905,98 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                                         role="alert"
                                         className="text-xs leading-5 text-red-800"
                                     >
-                                        {getAtlasChatErrorTypeMessage(
-                                            selectedWorkPlan.error_type,
-                                        )}
+                                        {selectedWorkPlan.error_message ??
+                                            getAtlasChatErrorTypeMessage(
+                                                selectedWorkPlan.error_type,
+                                            )}
                                     </p>
                                 ) : (
                                     <p className="text-xs text-[#2e3047]/60">
-                                        Permintaan masuk antrean. Model lokal
-                                        mungkin memerlukan waktu.
+                                        {selectedWorkPlan.status ===
+                                            'summarizing' ||
+                                        selectedWorkPlan.status === 'reporting'
+                                            ? 'Atlas sedang merangkum hasil untuk Director.'
+                                            : 'Permintaan masuk antrean. Model lokal mungkin memerlukan waktu.'}
                                     </p>
+                                )}
+
+                                {selectedWorkPlan.tasks.length > 0 && (
+                                    <section className="space-y-2 border-t border-[#2e3047]/10 pt-2">
+                                        <h4 className="text-[10px] font-semibold uppercase">
+                                            Eksekusi sub-task
+                                        </h4>
+                                        <ul className="space-y-2">
+                                            {selectedWorkPlan.tasks.map(
+                                                (task) => (
+                                                    <li
+                                                        key={task.id}
+                                                        className="rounded border border-[#2e3047]/10 bg-white/70 p-2 text-[10px] leading-4"
+                                                    >
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="font-semibold">
+                                                                {task.title}
+                                                            </span>
+                                                            <span className="shrink-0 uppercase">
+                                                                {
+                                                                    task.assigned_agent
+                                                                }
+                                                                {' / '}
+                                                                {task.status}
+                                                            </span>
+                                                        </div>
+                                                        {task.output_summary && (
+                                                            <p className="mt-1">
+                                                                {
+                                                                    task.output_summary
+                                                                }
+                                                            </p>
+                                                        )}
+                                                        {task.error_message && (
+                                                            <p
+                                                                role="alert"
+                                                                className="mt-1 text-red-800"
+                                                            >
+                                                                {
+                                                                    task.error_message
+                                                                }
+                                                            </p>
+                                                        )}
+                                                        {task.artifact_payload && (
+                                                            <details className="mt-1">
+                                                                <summary className="cursor-pointer font-semibold">
+                                                                    Artifact
+                                                                    payload:{' '}
+                                                                    {
+                                                                        task
+                                                                            .artifact_payload
+                                                                            .name
+                                                                    }
+                                                                </summary>
+                                                                <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap">
+                                                                    {
+                                                                        task
+                                                                            .artifact_payload
+                                                                            .content
+                                                                    }
+                                                                </pre>
+                                                            </details>
+                                                        )}
+                                                    </li>
+                                                ),
+                                            )}
+                                        </ul>
+                                    </section>
+                                )}
+
+                                {selectedWorkPlan.report && (
+                                    <section className="border-t border-[#2e3047]/10 pt-2">
+                                        <h4 className="text-[10px] font-semibold uppercase">
+                                            Laporan Atlas untuk Director
+                                        </h4>
+                                        <p className="mt-1 text-xs leading-5 whitespace-pre-wrap">
+                                            {selectedWorkPlan.report}
+                                        </p>
+                                    </section>
                                 )}
 
                                 {selectedWorkPlan.status === 'draft' &&
@@ -917,9 +1103,10 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                                             role="alert"
                                             className="mt-2 text-xs leading-5 text-red-200"
                                         >
-                                            {getAtlasChatErrorTypeMessage(
-                                                message.error_type,
-                                            )}
+                                            {message.error_message ??
+                                                getAtlasChatErrorTypeMessage(
+                                                    message.error_type,
+                                                )}
                                         </p>
                                     ) : null}
                                 </article>
@@ -970,6 +1157,19 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                     </div>
                 </form>
             </div>
+            <ConfirmDeleteDialog
+                isOpen={conversationToDelete !== null}
+                title="Yakin ingin menghapus riwayat chat ini?"
+                description={`“${conversationToDelete ? getConversationTitleLabel(conversationToDelete) : ''}” beserta seluruh pesan dan work plan terkait akan dihapus permanen. Tindakan ini tidak bisa dibatalkan.`}
+                isDeleting={isDeletingConversation}
+                errorMessage={error}
+                onConfirm={() => void deleteConversation()}
+                onCancel={() => setConversationToDelete(null)}
+            />
+            <SuccessToast
+                message={toastMessage}
+                onClose={() => setToastMessage(null)}
+            />
         </aside>
     );
 }

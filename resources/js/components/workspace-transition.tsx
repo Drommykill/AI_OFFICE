@@ -13,7 +13,9 @@ import type {
     ReactNode,
 } from 'react';
 
-const transitionDuration = 720;
+const transitionDuration = 180;
+const transitionCloseFallbackDuration = 240;
+const closingAnimationName = 'workspace-transition-fade-out';
 
 interface WorkspaceTransition {
     label: string;
@@ -101,6 +103,10 @@ export function WorkspaceTransitionProvider({
                                 ? { ...current, phase: 'closing' }
                                 : current,
                         );
+                        transitionTimer.current = window.setTimeout(() => {
+                            isTransitioning.current = false;
+                            setTransition(null);
+                        }, transitionCloseFallbackDuration);
                     },
                 });
             }, transitionDuration);
@@ -111,7 +117,7 @@ export function WorkspaceTransitionProvider({
     const handleAnimationEnd = (event: AnimationEvent<HTMLDivElement>) => {
         if (
             event.target !== event.currentTarget ||
-            event.animationName !== 'workspace-transition-close' ||
+            event.animationName !== closingAnimationName ||
             transition?.phase !== 'closing'
         ) {
             return;

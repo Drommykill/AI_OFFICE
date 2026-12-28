@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Contracts\AiProviderInterface;
 use App\Exceptions\AiProviderException;
 use App\Models\Message;
+use App\Services\Ai\AgentRegistry;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -20,9 +21,11 @@ class GenerateAtlasReplyJob implements ShouldQueue
 
     public int $tries = 2;
 
+    public int $backoff = 30;
+
     public function __construct(public readonly int $messageId) {}
 
-    public function handle(AiProviderInterface $aiProvider): void
+    public function handle(AiProviderInterface $aiProvider, AgentRegistry $agentRegistry): void
     {
         if (! $this->claimForProcessing()) {
             return;
@@ -35,11 +38,12 @@ class GenerateAtlasReplyJob implements ShouldQueue
         }
 
         try {
-            $reply = $aiProvider->generate($message->content, [
-                'system' => 'Kamu adalah Atlas, Manager AI Virtual Office. Jawab selalu dalam Bahasa Indonesia yang jelas, ringkas, profesional, dan membantu. Bantu Director mengoordinasikan pekerjaan tim virtual. Jika perlu, ajukan pertanyaan klarifikasi dan jangan mengarang informasi yang tidak tersedia.',
-            ]);
+            $reply = $aiProvider->generate(
+                $message->content,
+                $agentRegistry->generateOptions('atlas'),
+            );
         } catch (AiProviderException $exception) {
-            $this->markFailed($exception->errorType);
+            $this->markFailed($exception->errorType, $exception->publicMessage());
 
             Log::warning('Atlas chat job failed to generate a reply.', [
                 'provider' => config('ai.default', 'ollama'),
@@ -51,7 +55,10 @@ class GenerateAtlasReplyJob implements ShouldQueue
 
             return;
         } catch (Throwable $exception) {
-            $this->markFailed(AiProviderException::PROVIDER_ERROR);
+            $this->markFailed(
+                AiProviderException::PROVIDER_ERROR,
+                'Atlas gagal memproses pesan. Silakan periksa log aplikasi.',
+            );
 
             Log::error('Atlas chat job encountered an unexpected failure.', [
                 'provider' => config('ai.default', 'ollama'),
@@ -89,6 +96,7 @@ class GenerateAtlasReplyJob implements ShouldQueue
             $message->update([
                 'status' => 'completed',
                 'error_type' => null,
+                'error_message' => null,
                 'processing_at' => null,
             ]);
         });
@@ -96,7 +104,10 @@ class GenerateAtlasReplyJob implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        $this->markFailed(AiProviderException::TIMEOUT);
+        $this->markFailed(
+            AiProviderException::TIMEOUT,
+            'Balasan Atlas melewati batas waktu atau percobaan ulang telah habis.',
+        );
 
         $message = Message::query()->find($this->messageId);
 
@@ -140,13 +151,14 @@ class GenerateAtlasReplyJob implements ShouldQueue
                 'status' => 'processing',
                 'processing_at' => now(),
                 'error_type' => null,
+                'error_message' => null,
             ]);
 
             return true;
         });
     }
 
-    private function markFailed(string $errorType): void
+    private function markFailed(string $errorType, string $errorMessage): void
     {
         Message::query()
             ->whereKey($this->messageId)
@@ -154,6 +166,7 @@ class GenerateAtlasReplyJob implements ShouldQueue
             ->update([
                 'status' => 'failed',
                 'error_type' => $errorType,
+                'error_message' => $errorMessage,
                 'processing_at' => null,
             ]);
     }

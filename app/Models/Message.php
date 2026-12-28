@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'metadata',
     'status',
     'error_type',
+    'error_message',
     'processing_at',
     'in_reply_to_message_id',
 ])]
