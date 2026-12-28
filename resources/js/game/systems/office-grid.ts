@@ -1,20 +1,14 @@
-import {
-    AGENT_VISUAL_SPECS,
-    MAP_COLS,
-    MAP_ROWS,
-    TILE_SIZE,
-} from '../config/office-config';
+import { MAP_COLS, MAP_ROWS, TILE_SIZE } from '../config/office-config';
+import type { GridPosition } from '../config/office-config';
+import { getBlockedFurnitureTiles } from './collision-system';
+
+export type { GridPosition } from '../config/office-config';
 
 export function pointerHitsAgentSprite(
     hitObjects: readonly unknown[],
     agentSprites: readonly unknown[],
 ): boolean {
     return hitObjects.some((hitObject) => agentSprites.includes(hitObject));
-}
-
-export interface GridPosition {
-    col: number;
-    row: number;
 }
 
 export class OfficeGrid {
@@ -80,10 +74,6 @@ export class OfficeGrid {
     }
 }
 
-export function getSeatPosition(deskTile: GridPosition): GridPosition {
-    return { col: deskTile.col, row: deskTile.row + 1 };
-}
-
 export function createOfficeLayoutGrid(): OfficeGrid {
     const grid = new OfficeGrid();
 
@@ -91,7 +81,6 @@ export function createOfficeLayoutGrid(): OfficeGrid {
         for (let col = 0; col < grid.cols; col++) {
             const isPerimeterWall =
                 row === 0 ||
-                row === 1 ||
                 row === grid.rows - 1 ||
                 col === 0 ||
                 col === grid.cols - 1;
@@ -102,23 +91,8 @@ export function createOfficeLayoutGrid(): OfficeGrid {
         }
     }
 
-    const plantTiles = [
-        { col: 2, row: 2 },
-        { col: 29, row: 2 },
-        { col: 2, row: 17 },
-        { col: 29, row: 17 },
-        { col: 15, row: 2 },
-    ];
-
-    for (const plant of plantTiles) {
-        grid.setBlocked(plant);
-    }
-
-    for (const agent of AGENT_VISUAL_SPECS) {
-        const { col, row } = agent.deskTile;
-
-        grid.setBlocked({ col, row });
-        grid.setBlocked({ col: col + 1, row });
+    for (const tile of getBlockedFurnitureTiles()) {
+        grid.setBlocked(tile);
     }
 
     return grid;

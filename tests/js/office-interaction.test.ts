@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TILE_SIZE } from '../../resources/js/game/config/office-config';
+import type { AgentStatus } from '../../resources/js/game/config/office-config';
 import { OfficeAgent } from '../../resources/js/game/entities/office-agent';
+import type { RestingAgentStatus } from '../../resources/js/game/entities/office-agent';
 import {
     createOfficeLayoutGrid,
     pointerHitsAgentSprite,
@@ -20,11 +22,11 @@ describe('Office M3.5 pointer grid interaction', () => {
     });
 
     it('menolak furniture sebagai destination', () => {
-        expect(grid.isBlocked({ col: 15, row: 5 })).toBe(true);
+        expect(grid.isBlocked({ col: 10, row: 1 })).toBe(true);
     });
 
     it('menolak plant sebagai destination', () => {
-        expect(grid.isBlocked({ col: 2, row: 2 })).toBe(true);
+        expect(grid.isBlocked({ col: 3, row: 1 })).toBe(true);
     });
 
     it('menolak pointer di luar area kantor', () => {
@@ -35,6 +37,25 @@ describe('Office M3.5 pointer grid interaction', () => {
     it('menerima lantai sebagai destination', () => {
         expect(grid.isInside({ col: 14, row: 11 })).toBe(true);
         expect(grid.isBlocked({ col: 14, row: 11 })).toBe(false);
+    });
+
+    it('tetap mencari rute A* Manhattan tanpa langkah diagonal', () => {
+        const pathfinding = new PathfindingSystem(grid, {} as never);
+        const path = pathfinding.findPath(
+            { col: 4, row: 8 },
+            { col: 6, row: 10 },
+        );
+        let previous = { col: 4, row: 8 };
+
+        expect(path).toHaveLength(4);
+
+        for (const current of path) {
+            expect(
+                Math.abs(current.col - previous.col) +
+                    Math.abs(current.row - previous.row),
+            ).toBe(1);
+            previous = current;
+        }
     });
 
     it('pointer character tidak diperlakukan sebagai klik lantai', () => {
@@ -48,14 +69,14 @@ describe('Office M3.5 pointer grid interaction', () => {
         const grid = createOfficeLayoutGrid();
         let moving = true;
         let moveCalls = 0;
-        const oldDestination = { col: 11, row: 10 };
-        const newDestination = { col: 11, row: 11 };
-        const spritePosition = { x: 10.5 * TILE_SIZE, y: 10.5 * TILE_SIZE };
+        const oldDestination = { col: 11, row: 11 };
+        const newDestination = { col: 12, row: 11 };
+        const spritePosition = { x: 10.5 * TILE_SIZE, y: 11.5 * TILE_SIZE };
         const oldDestinationWorld = grid.gridToWorld(oldDestination);
         const newDestinationWorld = grid.gridToWorld(newDestination);
         const agent = {
             id: 'agent-manager',
-            gridPosition: { col: 10, row: 10 },
+            gridPosition: { col: 10, row: 11 },
             status: 'walking',
             sprite: {
                 x: spritePosition.x,
@@ -123,12 +144,12 @@ describe('Office M3.5 pointer grid interaction', () => {
         expect(positionAtNewMove).not.toEqual(newDestinationWorld);
     });
 
-    it.each(['working', 'thinking', 'idle'] as const)(
+    it.each(['working', 'communicating', 'waiting', 'idle'] as const)(
         '%s dipulihkan setelah walking',
         (workStatus) => {
             const agent: {
-                workStatus: 'idle' | 'working' | 'thinking';
-                status: 'idle' | 'working' | 'thinking' | 'walking';
+                workStatus: RestingAgentStatus;
+                status: AgentStatus;
             } = {
                 workStatus: 'idle',
                 status: 'idle',

@@ -1,24 +1,30 @@
-﻿import Phaser from 'phaser';
+import Phaser from 'phaser';
 import {
-    AGENT_VISUAL_SPECS,
+    AGENT_BLUEPRINTS,
+    FURNITURE_ZONES,
     MAP_COLS,
     MAP_ROWS,
+    OFFICE_FLOOR_ZONES,
     OFFICE_PALETTE,
     TILE_SIZE,
     WORLD_HEIGHT,
     WORLD_WIDTH,
 } from '../config/office-config';
-import type { AgentRole } from '../config/office-config';
+import type {
+    AgentInspection,
+    AgentRole,
+    AgentStatus,
+    FurnitureZone,
+} from '../config/office-config';
 import { OfficeAgent } from '../entities/office-agent';
-import type { AgentStatus } from '../entities/office-agent';
+import type { RestingAgentStatus } from '../entities/office-agent';
 import { MovementSystem } from '../systems/movement-system';
 import type { MovementDirection } from '../systems/movement-system';
 import type { OfficeGrid } from '../systems/office-grid';
 import {
     createOfficeLayoutGrid,
-    getSeatPosition,
+    pointerHitsAgentSprite,
 } from '../systems/office-grid';
-import { pointerHitsAgentSprite } from '../systems/office-grid';
 import { PathfindingSystem } from '../systems/pathfinding-system';
 import { generateOfficeTextures } from '../utils/pixel-textures';
 
@@ -32,6 +38,8 @@ export class OfficeScene extends Phaser.Scene {
     private selectionIndicator: Phaser.GameObjects.Graphics | null = null;
     private feedbackText: Phaser.GameObjects.Text | null = null;
     private feedbackTimer: Phaser.Time.TimerEvent | null = null;
+    private speechBubble: Phaser.GameObjects.Text | null = null;
+    private speechBubbleTimer: Phaser.Time.TimerEvent | null = null;
     private pointerDownHandler:
         ((pointer: Phaser.Input.Pointer) => void) | null = null;
     private selectedAgentStatus: AgentStatus | null = null;
@@ -54,6 +62,7 @@ export class OfficeScene extends Phaser.Scene {
         this.cameras.main.roundPixels = true;
 
         this.drawRoom();
+        this.drawFloorZones();
         this.drawDecorAndFurniture();
         this.spawnAgents();
         this.configureCamera();
@@ -68,12 +77,18 @@ export class OfficeScene extends Phaser.Scene {
             }
 
             this.feedbackTimer?.remove(false);
+            this.speechBubbleTimer?.remove(false);
             this.feedbackText?.destroy();
+            this.speechBubble?.destroy();
             this.selectionIndicator?.destroy();
 
             for (const agent of this.agents) {
                 this.movementSystem.unregisterAgent(agent);
+                agent.destroy();
             }
+
+            this.agents = [];
+            this.selectedAgent = null;
         });
     }
 
@@ -81,6 +96,7 @@ export class OfficeScene extends Phaser.Scene {
         this.pathfindingSystem.update(delta, this.agents);
         this.updateSelectionIndicator();
         this.notifySelectedAgentStatus();
+        this.updateSpeechBubblePosition();
 
         this.animTimer += delta;
 
@@ -93,97 +109,6 @@ export class OfficeScene extends Phaser.Scene {
         for (const agent of this.agents) {
             agent.advanceFrame();
         }
-    }
-
-    private drawRoom(): void {
-        for (let row = 0; row < MAP_ROWS; row++) {
-            for (let col = 0; col < MAP_COLS; col++) {
-                const isPerimeterWall =
-                    row === 0 ||
-                    row === 1 ||
-                    row === MAP_ROWS - 1 ||
-                    col === 0 ||
-                    col === MAP_COLS - 1;
-                const key = isPerimeterWall ? 'tile_wall' : 'tile_wood';
-                this.add
-                    .image(col * TILE_SIZE, row * TILE_SIZE, key)
-                    .setOrigin(0, 0);
-            }
-        }
-
-        // Subtle room divider accent strip for manager zone
-        const divider = this.add.graphics();
-        divider.fillStyle(OFFICE_PALETTE.paperCream, 0.25);
-        divider.fillRect(
-            4 * TILE_SIZE,
-            7 * TILE_SIZE,
-            (MAP_COLS - 8) * TILE_SIZE,
-            1,
-        );
-    }
-
-    private drawDecorAndFurniture(): void {
-        // Center lounge rug
-        this.add
-            .image(14 * TILE_SIZE, 11 * TILE_SIZE, 'prop_rug')
-            .setOrigin(0, 0);
-
-        // Corner & side plants
-        const plantTiles = [
-            { col: 2, row: 2 },
-            { col: 29, row: 2 },
-            { col: 2, row: 17 },
-            { col: 29, row: 17 },
-            { col: 15, row: 2 },
-        ];
-
-        for (const pt of plantTiles) {
-            this.add
-                .image(pt.col * TILE_SIZE, pt.row * TILE_SIZE, 'prop_plant')
-                .setOrigin(0, 0);
-        }
-
-        // Desks, monitors, and chairs aligned to the 7 agents
-        for (const spec of AGENT_VISUAL_SPECS) {
-            const x = spec.deskTile.col * TILE_SIZE;
-            const y = spec.deskTile.row * TILE_SIZE;
-
-            this.add.image(x, y, 'prop_desk').setOrigin(0, 0);
-            this.add.image(x + 10, y - 4, 'prop_monitor').setOrigin(0, 0);
-            this.add.image(x, y + TILE_SIZE, 'prop_chair').setOrigin(0, 0);
-        }
-    }
-
-    private spawnAgents(): void {
-        const agentNames: Record<AgentRole, string> = {
-            manager: 'Atlas',
-            researcher: 'Nova',
-            developer: 'Cipher',
-            designer: 'Pixel',
-            analyst: 'Ledger',
-            qa_tester: 'Sentinel',
-            secretary: 'Grace',
-        };
-
-        AGENT_VISUAL_SPECS.forEach((spec) => {
-            const agent = new OfficeAgent(this, spec, {
-                id: `agent-${spec.role}`,
-                name: agentNames[spec.role],
-                role: spec.role,
-                gridPosition: getSeatPosition(spec.deskTile),
-                status: 'idle',
-            });
-
-            agent.sprite
-                .setInteractive({ useHandCursor: true })
-                .on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-                    pointer.event?.stopPropagation();
-                    this.selectAgent(agent);
-                });
-
-            this.movementSystem.registerAgent(agent);
-            this.agents.push(agent);
-        });
     }
 
     public moveAgent(agentId: string, direction: MovementDirection): boolean {
@@ -209,11 +134,190 @@ export class OfficeScene extends Phaser.Scene {
             : false;
     }
 
+    public setAgentStatus(
+        agentId: string,
+        status: RestingAgentStatus,
+    ): boolean {
+        const agent = this.agents.find((item) => item.id === agentId);
+
+        if (!agent) {
+            return false;
+        }
+
+        agent.setWorkStatus(status);
+
+        return true;
+    }
+
     public cancelAgentDestination(agentId: string): void {
         const agent = this.agents.find((item) => item.id === agentId);
 
         if (agent) {
             this.pathfindingSystem.cancelDestination(agent);
+        }
+    }
+
+    private drawRoom(): void {
+        for (let row = 0; row < MAP_ROWS; row++) {
+            for (let col = 0; col < MAP_COLS; col++) {
+                const isPerimeterWall =
+                    row === 0 ||
+                    row === MAP_ROWS - 1 ||
+                    col === 0 ||
+                    col === MAP_COLS - 1;
+                const key = isPerimeterWall ? 'tile_wall' : 'tile_wood';
+                this.add
+                    .image(col * TILE_SIZE, row * TILE_SIZE, key)
+                    .setOrigin(0, 0)
+                    .setDepth(0);
+            }
+        }
+    }
+
+    private drawFloorZones(): void {
+        for (const zone of OFFICE_FLOOR_ZONES) {
+            const x = zone.tile.col * TILE_SIZE;
+            const y = zone.tile.row * TILE_SIZE;
+            const graphics = this.add.graphics().setDepth(1);
+            graphics.fillStyle(zone.color, zone.alpha);
+            graphics.fillRect(
+                x,
+                y,
+                zone.width * TILE_SIZE,
+                zone.height * TILE_SIZE,
+            );
+
+            const labelColor = zone.id === 'meeting' ? '#f2e8cf' : '#2e3047';
+            this.add
+                .text(x + 4, y + 3, zone.label, {
+                    fontFamily: 'monospace',
+                    fontSize: '6px',
+                    color: labelColor,
+                })
+                .setOrigin(0, 0)
+                .setDepth(2)
+                .setAlpha(0.65);
+        }
+    }
+
+    private drawDecorAndFurniture(): void {
+        for (const zone of FURNITURE_ZONES) {
+            switch (zone.kind) {
+                case 'workstation':
+                    this.drawWorkstation(zone);
+                    break;
+                case 'meeting-table':
+                    this.add
+                        .image(
+                            zone.tile.col * TILE_SIZE,
+                            zone.tile.row * TILE_SIZE,
+                            'prop_meeting_table',
+                        )
+                        .setOrigin(0, 0)
+                        .setDepth(5);
+                    break;
+                case 'pantry-counter':
+                    this.add
+                        .image(
+                            zone.tile.col * TILE_SIZE,
+                            zone.tile.row * TILE_SIZE,
+                            'prop_pantry',
+                        )
+                        .setOrigin(0, 0)
+                        .setDepth(5);
+                    break;
+                case 'plant':
+                    this.add
+                        .image(
+                            zone.tile.col * TILE_SIZE,
+                            zone.tile.row * TILE_SIZE,
+                            'prop_plant',
+                        )
+                        .setOrigin(0, 0)
+                        .setDepth(5);
+                    break;
+            }
+        }
+    }
+
+    private drawWorkstation(zone: FurnitureZone): void {
+        if (!zone.agentRole) {
+            return;
+        }
+
+        const blueprint = AGENT_BLUEPRINTS.find(
+            (agent) => agent.id === zone.agentRole,
+        );
+
+        if (!blueprint) {
+            return;
+        }
+
+        const x = zone.tile.col * TILE_SIZE;
+        const y = zone.tile.row * TILE_SIZE;
+
+        this.add.image(x, y, 'prop_desk').setOrigin(0, 0).setDepth(5);
+        this.add
+            .image(x + 8, y + 1, 'prop_monitor')
+            .setOrigin(0, 0)
+            .setDepth(6);
+        this.add
+            .image(
+                blueprint.spawnTile.col * TILE_SIZE,
+                blueprint.spawnTile.row * TILE_SIZE,
+                'prop_chair',
+            )
+            .setOrigin(0, 0)
+            .setDepth(7);
+
+        const props: Partial<Record<AgentRole, string>> = {
+            researcher: 'prop_book',
+            designer: 'prop_swatches',
+            analyst: 'prop_chart',
+            qa_tester: 'prop_checklist',
+            secretary: 'prop_clipboard',
+        };
+        const propKey = props[blueprint.id];
+
+        if (propKey) {
+            this.add
+                .image(x + 18, y + 6, propKey)
+                .setOrigin(0, 0)
+                .setDepth(7);
+        }
+
+        if (blueprint.id === 'developer') {
+            this.add
+                .image(x + 1, y + 1, 'prop_monitor')
+                .setOrigin(0, 0)
+                .setDepth(6);
+        }
+
+        if (blueprint.id === 'designer') {
+            this.add
+                .image(x + 4, y + 11, 'prop_stylus')
+                .setOrigin(0, 0)
+                .setDepth(8);
+        }
+    }
+
+    private spawnAgents(): void {
+        for (const blueprint of AGENT_BLUEPRINTS) {
+            const agent = new OfficeAgent(this, blueprint, {
+                id: `agent-${blueprint.id}`,
+                gridPosition: { ...blueprint.spawnTile },
+                status: 'idle',
+            });
+
+            agent.sprite
+                .setInteractive({ useHandCursor: true })
+                .on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+                    pointer.event?.stopPropagation();
+                    this.selectAgent(agent);
+                });
+
+            this.movementSystem.registerAgent(agent);
+            this.agents.push(agent);
         }
     }
 
@@ -240,7 +344,7 @@ export class OfficeScene extends Phaser.Scene {
                 this.officeGrid.isBlocked(goal)
             ) {
                 this.showFeedback(
-                    'Invalid destination',
+                    'Tujuan tidak bisa dilewati',
                     pointer.worldX,
                     pointer.worldY,
                 );
@@ -253,19 +357,11 @@ export class OfficeScene extends Phaser.Scene {
                 goal,
             );
 
-            if (!accepted) {
-                this.showFeedback(
-                    'No route available',
-                    pointer.worldX,
-                    pointer.worldY,
-                );
-            } else {
-                this.showFeedback(
-                    'Moving to destination',
-                    pointer.worldX,
-                    pointer.worldY,
-                );
-            }
+            this.showFeedback(
+                accepted ? 'Berjalan ke tujuan' : 'Rute tidak tersedia',
+                pointer.worldX,
+                pointer.worldY,
+            );
         };
 
         this.input.on('pointerdown', this.pointerDownHandler);
@@ -281,50 +377,76 @@ export class OfficeScene extends Phaser.Scene {
 
         this.updateSelectionIndicator();
         this.selectedAgentStatus = agent.status;
-
-        const registryCallback = this.registry.get('onOfficeAgentSelected') as
-            | ((agent: {
-                  id: string;
-                  name: string;
-                  role: AgentRole;
-                  status: string;
-              }) => void)
-            | undefined;
-
-        registryCallback?.({
-            id: agent.id,
-            name: agent.name,
-            role: agent.role,
-            status: agent.status,
-        });
+        this.publishAgentInspection(agent);
+        this.showAgentSpeechBubble(agent);
     }
 
     private notifySelectedAgentStatus(): void {
-        if (!this.selectedAgent) {
-            return;
-        }
-
-        if (this.selectedAgentStatus === this.selectedAgent.status) {
+        if (
+            !this.selectedAgent ||
+            this.selectedAgentStatus === this.selectedAgent.status
+        ) {
             return;
         }
 
         this.selectedAgentStatus = this.selectedAgent.status;
+        this.publishAgentInspection(this.selectedAgent);
+    }
 
-        const registryCallback = this.registry.get('onOfficeAgentSelected') as
-            | ((agent: {
-                  id: string;
-                  name: string;
-                  role: AgentRole;
-                  status: string;
-              }) => void)
-            | undefined;
+    private publishAgentInspection(agent: OfficeAgent): void {
+        const callback = this.registry.get('onOfficeAgentSelected') as
+            ((inspection: AgentInspection) => void) | undefined;
 
-        registryCallback?.({
-            id: this.selectedAgent.id,
-            name: this.selectedAgent.name,
-            role: this.selectedAgent.role,
-            status: this.selectedAgent.status,
+        callback?.({
+            id: agent.id,
+            displayName: agent.name,
+            role: agent.role,
+            roleTitle: agent.blueprint.roleTitle,
+            accentHex: agent.blueprint.accentHex,
+            status: agent.status,
+            summary: agent.blueprint.summary,
+            currentTaskHint: agent.blueprint.currentTaskHint,
         });
+    }
+
+    private showAgentSpeechBubble(agent: OfficeAgent): void {
+        this.speechBubble?.destroy();
+        this.speechBubbleTimer?.remove(false);
+
+        this.speechBubble = this.add
+            .text(
+                agent.sprite.x,
+                agent.sprite.y - 15,
+                agent.blueprint.currentTaskHint,
+                {
+                    fontFamily: 'monospace',
+                    fontSize: '7px',
+                    color: '#2e3047',
+                    backgroundColor: '#f2e8cf',
+                    padding: { x: 4, y: 3 },
+                    wordWrap: { width: 120 },
+                    align: 'center',
+                },
+            )
+            .setOrigin(0.5, 1)
+            .setDepth(30);
+
+        this.speechBubbleTimer = this.time.delayedCall(2200, () => {
+            this.speechBubble?.destroy();
+            this.speechBubble = null;
+            this.speechBubbleTimer = null;
+        });
+    }
+
+    private updateSpeechBubblePosition(): void {
+        if (!this.speechBubble || !this.selectedAgent) {
+            return;
+        }
+
+        this.speechBubble.setPosition(
+            this.selectedAgent.sprite.x,
+            this.selectedAgent.sprite.y - 15,
+        );
     }
 
     private updateSelectionIndicator(): void {
@@ -335,7 +457,14 @@ export class OfficeScene extends Phaser.Scene {
         }
 
         this.selectionIndicator.clear();
-        this.selectionIndicator.lineStyle(1, OFFICE_PALETTE.highlightGold, 1);
+        this.selectionIndicator.lineStyle(
+            1,
+            Number.parseInt(
+                this.selectedAgent.blueprint.accentHex.slice(1),
+                16,
+            ),
+            1,
+        );
         this.selectionIndicator.strokeRect(
             this.selectedAgent.sprite.x - 10,
             this.selectedAgent.sprite.y - 13,
@@ -345,15 +474,12 @@ export class OfficeScene extends Phaser.Scene {
     }
 
     private showFeedback(message: string, x: number, y: number): void {
-        if (this.feedbackText) {
-            this.feedbackText.destroy();
-        }
+        this.feedbackText?.destroy();
 
-        const registryCallback = this.registry.get(
-            'onOfficeInteractionFeedback',
-        ) as ((message: string) => void) | undefined;
+        const callback = this.registry.get('onOfficeInteractionFeedback') as
+            ((message: string) => void) | undefined;
 
-        registryCallback?.(message);
+        callback?.(message);
 
         this.feedbackText = this.add
             .text(x, y - 8, message, {
@@ -364,7 +490,7 @@ export class OfficeScene extends Phaser.Scene {
                 padding: { x: 3, y: 2 },
             })
             .setOrigin(0.5, 1)
-            .setDepth(30);
+            .setDepth(31);
 
         this.feedbackTimer?.remove(false);
         this.feedbackTimer = this.time.delayedCall(1400, () => {
@@ -377,14 +503,12 @@ export class OfficeScene extends Phaser.Scene {
     private configureCamera(): void {
         const viewWidth = Math.max(this.scale.width, 1);
         const viewHeight = Math.max(this.scale.height, 1);
-
         const zoomX = viewWidth / WORLD_WIDTH;
         const zoomY = viewHeight / WORLD_HEIGHT;
         const zoom = Math.max(Math.min(zoomX, zoomY) * 0.96, 1);
 
-        const cam = this.cameras.main;
-        cam.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
-        cam.setZoom(zoom);
-        cam.centerOn(WORLD_WIDTH / 2, WORLD_HEIGHT / 2);
+        const camera = this.cameras.main;
+        camera.setZoom(zoom);
+        camera.centerOn(WORLD_WIDTH / 2, WORLD_HEIGHT / 2);
     }
 }

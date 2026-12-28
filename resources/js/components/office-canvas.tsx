@@ -1,14 +1,10 @@
 ﻿import Phaser from 'phaser';
 import { useEffect, useRef } from 'react';
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../game/config/office-config';
+import type { AgentInspection } from '../game/config/office-config';
 import { OfficeScene } from '../game/scenes/office-scene';
 
-export interface OfficeCanvasSelectedAgent {
-    id: string;
-    name: string;
-    role: string;
-    status: string;
-}
+export type OfficeCanvasSelectedAgent = AgentInspection;
 
 interface OfficeCanvasProps {
     onSelectedAgentChange?: (agent: OfficeCanvasSelectedAgent | null) => void;

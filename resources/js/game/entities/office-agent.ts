@@ -1,14 +1,16 @@
 import type Phaser from 'phaser';
 import { TILE_SIZE } from '../config/office-config';
-import type { AgentRole, AgentVisualSpec } from '../config/office-config';
+import type {
+    AgentBlueprint,
+    AgentRole,
+    AgentStatus,
+} from '../config/office-config';
 import type { GridPosition, OfficeGrid } from '../systems/office-grid';
 
-export type AgentStatus = 'idle' | 'working' | 'thinking' | 'walking';
+export type RestingAgentStatus = Exclude<AgentStatus, 'walking'>;
 
 export interface OfficeAgentOptions {
     id: string;
-    name: string;
-    role: AgentRole;
     gridPosition: GridPosition;
     status?: AgentStatus;
 }
@@ -17,35 +19,37 @@ export class OfficeAgent {
     public readonly id: string;
     public readonly name: string;
     public readonly role: AgentRole;
+    public readonly blueprint: AgentBlueprint;
     public readonly sprite: Phaser.GameObjects.Image;
     public readonly label: Phaser.GameObjects.Text;
 
     public gridPosition: GridPosition;
     public status: AgentStatus;
-    public workStatus: 'idle' | 'working' | 'thinking' = 'idle';
+    public workStatus: RestingAgentStatus = 'idle';
     public frameIndex: 0 | 1 = 0;
 
     public constructor(
         scene: Phaser.Scene,
-        spec: AgentVisualSpec,
+        blueprint: AgentBlueprint,
         options: OfficeAgentOptions,
     ) {
         const x = (options.gridPosition.col + 0.5) * TILE_SIZE;
         const y = (options.gridPosition.row + 0.5) * TILE_SIZE;
 
         this.id = options.id;
-        this.name = options.name;
-        this.role = options.role;
+        this.name = blueprint.displayName;
+        this.role = blueprint.id;
+        this.blueprint = blueprint;
         this.gridPosition = options.gridPosition;
         this.status = options.status ?? 'idle';
         this.workStatus = this.status === 'walking' ? 'idle' : this.status;
 
         this.sprite = scene.add
-            .image(x, y, `agent_${spec.role}_0`)
+            .image(x, y, `agent_${blueprint.id}_0`)
             .setOrigin(0.5, 0.65);
 
         this.label = scene.add
-            .text(x, y + 11, spec.label, {
+            .text(x, y + 11, blueprint.roleTitle, {
                 fontFamily: 'monospace',
                 fontSize: '7px',
                 color: '#f2e8cf',
@@ -77,7 +81,7 @@ export class OfficeAgent {
         this.status = status;
     }
 
-    public setWorkStatus(status: 'idle' | 'working' | 'thinking'): void {
+    public setWorkStatus(status: RestingAgentStatus): void {
         this.workStatus = status;
 
         if (this.status !== 'walking') {
