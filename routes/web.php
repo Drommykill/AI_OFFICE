@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Http\Controllers\TwoFactorAuthenticatedSessionController;
 
 Route::get('/', function (Request $request): RedirectResponse {
-    return redirect()->route($request->user() !== null ? 'director.access' : 'login');
+    return redirect()->route($request->user() !== null ? 'director' : 'login');
 })->name('home');
 
 Route::inertia('/w', 'welcome');

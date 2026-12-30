@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Laravel\Fortify\Events\TwoFactorAuthenticationChallenged;
 use Laravel\Socialite\Facades\Socialite;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Throwable;
@@ -82,9 +83,21 @@ class GoogleAuthController extends Controller
             ]);
         }
 
+        if ($user->two_factor_secret && $user->two_factor_confirmed_at !== null) {
+            $request->session()->regenerate();
+            $request->session()->put([
+                'login.id' => $user->getKey(),
+                'login.remember' => true,
+            ]);
+
+            TwoFactorAuthenticationChallenged::dispatch($user);
+
+            return redirect()->route('two-factor.login');
+        }
+
         Auth::login($user, true);
         $request->session()->regenerate();
 
-        return redirect('/director/access');
+        return redirect()->route('director');
     }
 }

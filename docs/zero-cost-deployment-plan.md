@@ -23,7 +23,7 @@ Laravel web + React/Vite (public ingress)
 
 Browser hanya mengakses host utama. Database, queue, artifact storage, dan AI tidak boleh diekspos langsung ke internet; Laravel/worker mengaksesnya memakai kredensial server-side dan koneksi privat/TLS. Web dan worker dapat ditempatkan di layanan berbeda, tetapi keduanya harus berbagi database/queue yang sama. Memecahnya ke beberapa penyedia gratis tidak membuat biaya atau reliabilitas otomatis lebih baik: setiap komponen tetap perlu kuota yang jelas, persistensi, autentikasi, batas jaringan, dan perilaku berhenti aman.
 
-Arsitektur ini **belum dapat dijalankan dengan syarat Rp0 mutlak** berdasarkan provider yang diverifikasi. Render Free gagal pada worker, disk persisten, dan masa berlaku database; Vercel Hobby memiliki batas Daemon jauh di bawah 24/7 dan registry image berharga; InfinityFree tidak punya worker; Neon Free hanya PostgreSQL dengan kuota dan bukan pengganti MySQL tanpa migrasi. Tidak ada akun, layanan, jaringan privat, atau deployment yang dibuat. Source sekarang hanya memakai loopback Ollama dan Inertia SSR otomatis pada local/testing; production memerlukan `OLLAMA_BASE_URL` eksplisit, SSR nonaktif secara default, dan harus menetapkan `INERTIA_SSR_URL` jika SSR sengaja diaktifkan. Dengan demikian production tidak diam-diam menganggap laptop atau layanan loopback tersedia.
+Vercel kini mendokumentasikan Container Runtime untuk Laravel/FrankenPHP. `Dockerfile.vercel`, `Caddyfile`, dan `vercel.json` disiapkan untuk mengarahkan seluruh request ke `public/index.php`, bukan menerbitkan `public/build` sebagai situs static. Image build menghasilkan dependency production, Wayfinder, dan Vite assets tanpa memasukkan `.env`/secret. Docker tidak tersedia untuk build image lokal, dan belum ada deployment. Meski web container dapat dipaketkan, arsitektur lengkap **belum dapat dijalankan dengan syarat Rp0 mutlak**: tidak ada MySQL persisten yang lolos pemeriksaan billing, disk artifact lokal tidak persisten, worker Vercel Daemon melampaui kuota bila hidup 24/7, dan runtime Ollama online tidak tersedia. Tidak ada akun, layanan, jaringan privat, atau deployment yang dibuat. Production tetap memerlukan `OLLAMA_BASE_URL` eksplisit; loopback hanya untuk local/testing.
 
 ## Tahapan yang perlu dipenuhi setelah ada target yang layak
 
@@ -41,19 +41,15 @@ Arsitektur ini **belum dapat dijalankan dengan syarat Rp0 mutlak** berdasarkan p
 
 Komputer milik sendiri yang selalu aktif dapat menjalankan PHP, MySQL/SQLite, worker queue, dan Ollama tanpa biaya vendor hosting. Namun listrik, internet, perangkat, perawatan, public IP/CGNAT, dan ketersediaan ditanggung pemilik dan belum terbukti Rp0. Cloudflare Quick Tunnel hanya untuk demo: URL berubah, tanpa uptime guarantee, dan bukan endpoint produksi. Karena itu tidak dipilih sebagai rancangan akhir.
 
-## Evaluasi Vercel
+## Evaluasi Vercel Container
 
-Vercel Hobby memang mencantumkan kuota gratis, tetapi **tidak dipilih** untuk aplikasi lengkap:
+Container Runtime dapat menjalankan Laravel melalui FrankenPHP berdasarkan panduan resmi Vercel. `Dockerfile.vercel` mengambil alih deteksi Vite, sedangkan `vercel.json` mendefinisikan Container service dan rewrites ke Laravel. Ini mengatasi kebutuhan runtime PHP/`dist` pada tahap packaging, bukan blocker infrastruktur aplikasi.
 
-- Container Runtime dan Daemons berstatus beta. Container Runtime dapat menjalankan HTTP server dari image OCI, tetapi PHP tidak termasuk runtime resmi yang didokumentasikan. Image PHP/FrankenPHP belum dibangun atau diuji.
-- Vercel memberi hostname project `*.vercel.app` tanpa membeli domain; HTTPS belum dikonfigurasi atau diuji untuk aplikasi ini.
-- Serverless function memiliki filesystem sementara; database/session/cache memerlukan MySQL eksternal persisten yang belum dipilih atau diverifikasi bebas billing.
-- Artifacts video memakai local storage. Vercel Blob Hobby dibatasi 1 GB storage, 10.000 operasi sederhana, 2.000 operasi lanjutan, dan 10 GB transfer/bulan; ketika kuota terlampaui, Blob dijeda.
-- Daemon Hobby dibatasi 5 CPU-hours dan 420 GB-hours memory per bulan. Instance 1 GiB yang berjalan terus memerlukan sekitar 720 GB-hours. Image Daemon menggunakan Container Registry yang mencantumkan biaya US$0,10/GB-bulan.
-- Fungsi Hobby dibatasi 300 detik, sedangkan beberapa job AI pada aplikasi memiliki timeout 540 detik. Vercel Queues beta tidak menggantikan database maupun worker, dan belum terintegrasi.
-- Hobby dapat diubah/dihentikan oleh Vercel dan hanya untuk penggunaan personal atau non-komersial. Terms juga memuat hak penggunaan konten Hobby untuk pelatihan AI/pihak ketiga; pengaturan opt-out belum diverifikasi.
+Hobby menyediakan kuota Function 4 Active CPU-hours, 360 GB-hours memory, dan satu juta invocations/bulan; saat kuota terlampaui deployment dapat dijeda sampai periode berikutnya. Vercel Daemon Hobby hanya 5 CPU-hours dan 420 GB-hours memory; satu instance 1 GiB selama 30 hari membutuhkan sekitar 720 GB-hours. Jadi worker tidak dapat dijanjikan 24/7. Blob Hobby mencakup 1 GB, 10.000 operasi sederhana, 2.000 operasi lanjutan, dan 10 GB transfer; jika terlampaui akses dijeda 30 hari tanpa overage. Container Registry mencantumkan 10 GB/bulan untuk Hobby; jangan aktifkan publikasi image atau upgrade.
 
-**Tidak dibuat `vercel.json`, Dockerfile, Caddyfile, health check deployment, atau konfigurasi production.** Menambahkannya sekarang hanya akan menghasilkan konfigurasi yang belum membuktikan database, storage, worker, dan AI benar-benar berfungsi serta memenuhi Rp0.
+Web container memerlukan environment secrets `APP_KEY`, `APP_URL`, dan kredensial MySQL eksternal. `SESSION_DRIVER`, `CACHE_STORE`, dan `QUEUE_CONNECTION` tetap database-backed. Jangan menjalankan migration saat startup atau build. `artifacts` masih menggunakan local disk sehingga tidak aman untuk file yang harus bertahan setelah scale-down/redeploy. Laravel job timeout 540 detik melampaui batas Function Hobby 300 detik; worker terpisah butuh Daemon, tetapi kuota Daemon tidak cukup untuk worker idle 24/7. Ollama tidak berjalan di laptop maupun image web; `OLLAMA_BASE_URL` harus menuju AI runtime eksternal privat. Tidak ada database/storage/AI provider yang diverifikasi memenuhi seluruh kebijakan Rp0. Karena itu tidak ada akun, service, migrasi, atau deployment yang dibuat.
+
+**Belum dibuat health check deployment, environment secrets, atau deployment production.** Container files hanya menyiapkan web packaging; itu tidak membuktikan database, storage, worker, dan AI benar-benar berfungsi atau memenuhi Rp0.
 
 ## Berhenti aman
 
@@ -61,6 +57,8 @@ Jika provider menampilkan aktivasi trial, meminta kartu, meminta upgrade, memint
 
 ## Sumber
 
+- [Vercel guide: Deploy Laravel on Vercel with Docker](https://vercel.com/kb/guide/laravel-php-with-docker)
+- [Vercel guide: Deploy PHP on Vercel with Docker](https://changelog.vercel.com/kb/guide/deploy-php-on-vercel-with-docker)
 - [Vercel Container Runtime](https://vercel.com/docs/functions/runtimes/container)
 - [Vercel Hobby plan and monthly quotas](https://vercel.com/docs/plans/hobby)
 - [Vercel Daemon limits](https://vercel.com/docs/daemons/limits)

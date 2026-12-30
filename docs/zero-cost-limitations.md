@@ -5,7 +5,7 @@
 | Target | Hasil |
 |---|---|
 | Akses internet untuk semua perangkat | Demo sementara bisa dipublikasikan dari mesin sendiri melalui Quick Tunnel; tidak stabil dan bukan produksi. Belum ada hosting yang lolos semua syarat. |
-| Vercel | **BLOCKED** untuk target lengkap Rp0: runtime container dan Daemons beta, MySQL persisten/AI runtime eksternal belum tersedia, artifacts local tidak persisten, worker 24/7 melebihi kuota Daemon Hobby, Container Registry mencantumkan biaya, serta Hobby dapat dihentikan/ketentuannya berubah. Tidak ada akun, konfigurasi, atau deployment Vercel yang dibuat. |
+| Vercel | **BLOCKED** untuk target lengkap Rp0. Packaging Container/FrankenPHP telah disiapkan mengikuti panduan resmi, tetapi belum dibangun karena Docker tidak tersedia. MySQL persisten, disk artifacts eksternal, worker yang dapat memenuhi kuota, dan Ollama online belum tersedia. Hobby memiliki kuota terbatas dan deployment dapat dijeda; tidak ada akun, service, migrasi, atau deployment yang diaktifkan. |
 | Banyak user dan workspace privat | Tes isolasi menunjukkan dua pengguna dan dua workspace berbeda serta akses ke record `workspace_id = NULL` ditolak pada endpoint yang diuji. Tiga temuan audit (OAuth account linking, challenge 2FA, dan agregat queue lintas-workspace) sudah diperbaiki dan diuji. Ini bukan pengganti review konfigurasi deployment atau audit independen penuh. |
 | Data persisten | Bisa dipertahankan di disk komputer milik sendiri; belum ada layanan backup/restore/HA gratis yang lolos verifikasi. |
 | Background jobs dan scheduler | Laravel mendukung queue/scheduler, tetapi InfinityFree tidak menyediakan worker panjang atau cron. Self-host memerlukan host yang hidup terus dan biaya operasional yang belum diketahui. |

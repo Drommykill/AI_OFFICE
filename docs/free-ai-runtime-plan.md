@@ -25,7 +25,7 @@ Tidak ditemukan worker komputasi permanen gratis yang dapat diverifikasi memenuh
 
 `config/ai.php` tidak lagi memakai loopback sebagai default di production. Namun, tanpa `OLLAMA_BASE_URL` ke runtime yang benar-benar dapat dijangkau backend melalui jaringan privat, permintaan AI production gagal secara eksplisit. Dari container Vercel, alamat loopback akan menunjuk ke container itu sendiri, bukan laptop pemilik proyek. Saat laptop mati, tidak ada runtime AI yang dapat melayani request. Tidak ditemukan alternatif AI online yang terverifikasi gratis permanen tanpa trial/kartu/tagihan dan dapat menjalankan model yang digunakan aplikasi.
 
-Vercel Hobby Daemons berstatus beta, memiliki kuota 420 GB-hours memory dan 5 CPU-hours per bulan, serta memerlukan image Daemon pada Container Registry yang mencantumkan harga US$0,10/GB-bulan. Karena itu tidak ada rancangan worker AI Vercel yang memenuhi kebijakan Rp0. Jangan mengekspos Ollama melalui port publik/tunnel atau mengganti provider tanpa persetujuan perubahan arsitektur.
+Vercel Daemons berstatus beta. Hobby mencakup 5 CPU-hours dan 420 GB-hours memory per bulan; daemon 1 GiB yang menyala 24/7 memerlukan sekitar 720 GB-hours dan akan dihentikan setelah kuota terlampaui. Vercel Container Runtime/FrankenPHP dapat melayani Laravel, tetapi bukan runtime model AI; batas memori/CPU, scale-to-zero, dan kuota tidak membuktikan Ollama online. `OLLAMA_BASE_URL` harus menunjuk runtime eksternal yang privat dan terlindungi. Tidak ada runtime model yang memenuhi syarat tanpa trial/kartu/tagihan yang terverifikasi. Jangan mengekspos Ollama melalui port publik/tunnel atau mengganti provider tanpa persetujuan perubahan arsitektur.
 
 ## Degradasi aman
 

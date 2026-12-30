@@ -402,11 +402,16 @@ it('provisions only one workspace across repeated Google OAuth callbacks', funct
         ->twice()
         ->andReturn($provider);
 
-    $this->get('/auth/google/callback')->assertRedirect('/director/access');
-    $this->get('/auth/google/callback')->assertRedirect('/director/access');
+    $this->get('/auth/google/callback')->assertRedirect('/director');
+    $this->get('/auth/google/callback')->assertRedirect('/director');
 
     $user = User::query()->where('google_id', 'google-workspace-user')->firstOrFail();
 
     expect($user->workspace()->count())->toBe(1)
         ->and(User::query()->where('email', 'google-director@example.test')->count())->toBe(1);
+
+    $this->assertAuthenticatedAs($user);
+    $this->get('/director/access')
+        ->assertOk()
+        ->assertSessionHas('director_access_code');
 });

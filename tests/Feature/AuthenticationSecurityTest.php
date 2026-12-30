@@ -7,6 +7,46 @@ use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\User as GoogleUser;
 use PragmaRX\Google2FA\Google2FA;
 
+it('redirects to the Google OAuth provider', function () {
+    $provider = Mockery::mock(Provider::class);
+    $provider->shouldReceive('redirect')
+        ->once()
+        ->andReturn(redirect()->away('https://accounts.google.test/oauth'));
+    Socialite::shouldReceive('driver')
+        ->with('google')
+        ->once()
+        ->andReturn($provider);
+
+    $this->get('/auth/google/redirect')
+        ->assertRedirect('https://accounts.google.test/oauth');
+});
+
+it('handles Google OAuth provider errors without authenticating the user', function () {
+    auth()->logout();
+
+    $provider = Mockery::mock(Provider::class);
+    $provider->shouldReceive('user')
+        ->once()
+        ->andThrow(new RuntimeException('OAuth provider failure'));
+    Socialite::shouldReceive('driver')
+        ->with('google')
+        ->once()
+        ->andReturn($provider);
+
+    $this->get('/auth/google/callback')
+        ->assertRedirect('/login')
+        ->assertSessionHasErrors('email');
+
+    $this->assertGuest();
+});
+
+it('redirects guests away from the protected director access page', function () {
+    auth()->logout();
+
+    $this->get('/director/access')
+        ->assertRedirect('/login');
+});
+
 it('does not link Google to an unverified password account', function () {
     auth()->logout();
 
@@ -55,9 +95,10 @@ it('continues to link Google to an existing verified password account', function
         ->once()
         ->andReturn($provider);
 
-    $this->get('/auth/google/callback')->assertRedirect('/director/access');
+    $this->get('/auth/google/callback')->assertRedirect('/director');
 
     expect($localUser->refresh()->google_id)->toBe('verified-google-user');
+    $this->assertAuthenticatedAs($localUser);
 });
 
 it('requires the second-factor challenge for a confirmed 2fa account', function () {
@@ -95,7 +136,7 @@ it('requires the second-factor challenge for a confirmed 2fa account', function 
 
     $this->post('/two-factor-challenge', [
         'recovery_code' => 'recovery-code',
-    ])->assertRedirect('/director/access');
+    ])->assertRedirect('/director');
 
     $this->assertAuthenticatedAs($user);
     expect($user->fresh()->recoveryCodes())->not->toContain('recovery-code');
@@ -122,7 +163,7 @@ it('authenticates a confirmed 2fa account with a valid one-time code', function 
 
     $this->post('/two-factor-challenge', [
         'code' => $code,
-    ])->assertRedirect('/director/access');
+    ])->assertRedirect('/director');
 
     $this->assertAuthenticatedAs($user);
 });
