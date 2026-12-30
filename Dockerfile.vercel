@@ -1,0 +1,91 @@
+FROM dunglas/frankenphp:1-php8.4-bookworm AS php-base
+
+RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
+    && install-php-extensions curl dom fileinfo mbstring opcache pdo_mysql \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends libcap2-bin \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+FROM php-base AS build
+
+COPY --from=node:24-bookworm-slim /usr/local/ /usr/local/
+COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY composer.json composer.lock ./
+
+RUN composer install \
+    --no-dev \
+    --no-interaction \
+    --no-progress \
+    --no-scripts \
+    --optimize-autoloader \
+    --prefer-dist
+
+COPY package.json package-lock.json .npmrc ./
+
+RUN npm ci
+
+COPY . .
+
+RUN mkdir -p \
+        storage/app/private \
+        storage/app/public \
+        storage/framework/cache/data \
+        storage/framework/sessions \
+        storage/framework/views \
+        storage/logs \
+        bootstrap/cache \
+    && composer dump-autoload --no-dev --classmap-authoritative \
+    && php artisan wayfinder:generate --with-form \
+    && VERCEL=1 npm run build
+
+FROM php-base AS runtime
+
+WORKDIR /app
+
+COPY --from=build --chown=www-data:www-data /app/app ./app
+COPY --from=build --chown=www-data:www-data /app/bootstrap ./bootstrap
+COPY --from=build --chown=www-data:www-data /app/config ./config
+COPY --from=build --chown=www-data:www-data /app/database ./database
+COPY --from=build --chown=www-data:www-data /app/public ./public
+COPY --from=build --chown=www-data:www-data /app/resources/views ./resources/views
+COPY --from=build --chown=www-data:www-data /app/routes ./routes
+COPY --from=build --chown=www-data:www-data /app/vendor ./vendor
+COPY --from=build --chown=www-data:www-data /app/artisan ./artisan
+COPY --from=build --chown=www-data:www-data /app/composer.json ./composer.json
+COPY --chown=www-data:www-data Caddyfile /etc/frankenphp/Caddyfile
+
+RUN mkdir -p \
+        storage/app/private \
+        storage/app/public \
+        storage/framework/cache/data \
+        storage/framework/sessions \
+        storage/framework/views \
+        storage/logs \
+        bootstrap/cache \
+    && setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp \
+    && chown -R www-data:www-data \
+        /app/storage \
+        /app/bootstrap/cache \
+        /config/caddy \
+        /data/caddy
+
+ENV PORT=80 \
+    APP_ENV=production \
+    APP_DEBUG=false \
+    LOG_CHANNEL=stderr \
+    DB_CONNECTION=mysql \
+    CACHE_STORE=database \
+    SESSION_DRIVER=database \
+    SESSION_SECURE_COOKIE=true \
+    QUEUE_CONNECTION=database
+
+USER www-data
+
+CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]
