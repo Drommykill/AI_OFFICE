@@ -12,7 +12,8 @@ use App\Http\Middleware\EnsureWorkspace;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Http\Controllers\TwoFactorAuthenticatedSessionController;
 
-Route::inertia('/w', 'welcome')->name('home');
+Route::inertia('/', 'welcome')->name('home');
+Route::inertia('/w', 'welcome');
 
 Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirect'])->name('auth.google.redirect');
 Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])->name('auth.google.callback');
