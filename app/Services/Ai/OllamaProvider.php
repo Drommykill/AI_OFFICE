@@ -37,7 +37,16 @@ class OllamaProvider implements AiProviderInterface
             $payload['options'] = $options['options'];
         }
 
-        $baseUrl = rtrim((string) config('ai.ollama.base_url'), '/');
+        $baseUrl = rtrim(trim((string) config('ai.ollama.base_url')), '/');
+
+        if ($baseUrl === '') {
+            throw new AiProviderException(
+                'The Ollama base URL is not configured.',
+                errorType: AiProviderException::CONFIGURATION_ERROR,
+                model: $model,
+            );
+        }
+
         $timeout = max(1, (int) ($options['timeout'] ?? config('ai.ollama.timeout', 120)));
         $retryTimes = min(3, max(0, (int) ($options['retry_times'] ?? config('ai.ollama.retry_times', 1))));
         $retrySleepMs = min(5000, max(0, (int) config('ai.ollama.retry_sleep_ms', 250)));

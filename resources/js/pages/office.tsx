@@ -10,6 +10,7 @@ import {
     atlasChatRequest,
     getAtlasChatErrorMessage,
 } from '../lib/atlas-chat-api';
+import { startVisibilityAwarePolling } from '../lib/visibility-aware-polling';
 import type { OfficeActivitySnapshot } from '../lib/office-activity';
 
 export default function Office() {
@@ -26,7 +27,6 @@ export default function Office() {
 
     useEffect(() => {
         let isMounted = true;
-        let timer: ReturnType<typeof setTimeout> | undefined;
 
         const pollActivity = async () => {
             try {
@@ -45,18 +45,22 @@ export default function Office() {
                 if (isMounted) {
                     setActivityError(getAtlasChatErrorMessage(error));
                 }
-            } finally {
-                if (isMounted) {
-                    timer = setTimeout(pollActivity, 5000);
-                }
             }
         };
 
-        void pollActivity();
+        const stopPolling = startVisibilityAwarePolling(
+            pollActivity,
+            5000,
+            (error) => {
+                if (isMounted) {
+                    setActivityError(getAtlasChatErrorMessage(error));
+                }
+            },
+        );
 
         return () => {
             isMounted = false;
-            clearTimeout(timer);
+            stopPolling();
         };
     }, []);
 

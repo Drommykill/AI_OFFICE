@@ -94,7 +94,9 @@ Route::middleware(['auth', EnsureWorkspace::class])->group(function () {
                 ->middleware('throttle:10,1')
                 ->name('conversations.destroy');
             Route::get('/conversations/{conversation}', 'show')->name('conversations.show');
-            Route::post('/conversations/{conversation}/messages', 'storeMessage')->name('messages.store');
+            Route::post('/conversations/{conversation}/messages', 'storeMessage')
+                ->middleware('throttle:10,1')
+                ->name('messages.store');
             Route::get(
                 '/conversations/{conversation}/messages/{message}',
                 'showMessage',
@@ -106,7 +108,7 @@ Route::middleware(['auth', EnsureWorkspace::class])->group(function () {
             Route::post(
                 '/conversations/{conversation}/work-plans',
                 [WorkPlanController::class, 'store'],
-            )->name('conversations.work-plans.store');
+            )->middleware('throttle:3,1')->name('conversations.work-plans.store');
         });
 
     Route::get(
@@ -127,7 +129,7 @@ Route::middleware(['auth', EnsureWorkspace::class])->group(function () {
     Route::post(
         '/work-plans/{workPlan}/approve',
         [WorkPlanController::class, 'approve'],
-    )->name('work-plans.approve');
+    )->middleware('throttle:3,1')->name('work-plans.approve');
 
     Route::post(
         '/work-plans/{workPlan}/reject',

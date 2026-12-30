@@ -166,6 +166,23 @@ it('stores a Director message and returns the persisted Atlas reply', function (
         ->toBe('Fake response: Bantu saya menyusun rencana.');
 });
 
+it('limits Atlas message generation requests per authenticated user', function () {
+    Queue::fake();
+    $conversation = createWorkspaceConversation();
+
+    for ($request = 1; $request <= 10; $request++) {
+        $this->postJson(
+            "/atlas/conversations/{$conversation->id}/messages",
+            ['content' => "Pesan uji {$request}."],
+        )->assertAccepted();
+    }
+
+    $this->postJson(
+        "/atlas/conversations/{$conversation->id}/messages",
+        ['content' => 'Permintaan di atas batas.'],
+    )->assertTooManyRequests();
+});
+
 it('creates, lists, sends, and polls a conversation for its selected agent', function () {
     $provider = new RecordingAgentFakeProvider;
     app()->instance(AiProviderInterface::class, $provider);

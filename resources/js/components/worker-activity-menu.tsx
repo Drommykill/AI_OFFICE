@@ -4,6 +4,7 @@ import {
     atlasChatRequest,
     getAtlasChatErrorMessage,
 } from '../lib/atlas-chat-api';
+import { startVisibilityAwarePolling } from '../lib/visibility-aware-polling';
 import type {
     WorkerActivitySnapshot,
     WorkerSnapshot,
@@ -229,13 +230,11 @@ export function WorkerActivityMenu({
     const [refreshKey, setRefreshKey] = useState(0);
 
     useEffect(() => {
-        let timer: ReturnType<typeof setTimeout> | undefined;
         let isMountedEffect = true;
 
         if (!isOpen) {
             return () => {
                 isMountedEffect = false;
-                clearTimeout(timer);
             };
         }
 
@@ -259,16 +258,23 @@ export function WorkerActivityMenu({
             } finally {
                 if (isMountedEffect) {
                     setIsLoading(false);
-                    timer = setTimeout(refresh, 12000);
                 }
             }
         };
 
-        void refresh();
+        const stopPolling = startVisibilityAwarePolling(
+            refresh,
+            15000,
+            (requestError) => {
+                if (isMountedEffect) {
+                    setError(getAtlasChatErrorMessage(requestError));
+                }
+            },
+        );
 
         return () => {
             isMountedEffect = false;
-            clearTimeout(timer);
+            stopPolling();
         };
     }, [isOpen, refreshKey]);
 

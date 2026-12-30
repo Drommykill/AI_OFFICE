@@ -305,7 +305,7 @@ class ProjectController extends Controller
             ], 422);
         }
 
-        $disk = Storage::disk('local');
+        $disk = Storage::disk('artifacts');
         $storagePath = sprintf(
             'projects/artifacts/%d/%d/%s.mp4',
             $task->work_plan_id,
@@ -780,7 +780,7 @@ class ProjectController extends Controller
                 return null;
             }
 
-            $disk = Storage::disk('local');
+            $disk = Storage::disk('artifacts');
 
             if (! $disk->exists($storagePath)) {
                 return null;

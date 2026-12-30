@@ -138,6 +138,19 @@ it('generates and stores a valid work plan as a draft', function () {
         ->assertJsonPath('data.0.id', $workPlan->id);
 });
 
+it('limits work-plan generation requests per authenticated user', function () {
+    Queue::fake();
+    $conversation = createWorkspaceConversation();
+
+    for ($request = 1; $request <= 3; $request++) {
+        $this->postJson("/atlas/conversations/{$conversation->id}/work-plans")
+            ->assertAccepted();
+    }
+
+    $this->postJson("/atlas/conversations/{$conversation->id}/work-plans")
+        ->assertTooManyRequests();
+});
+
 it('allows separate tasks to share a dependency but rejects duplicate dependencies within one task', function () {
     $validator = app(WorkPlanSchemaValidator::class);
     $payload = validWorkPlanPayload();

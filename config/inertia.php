@@ -1,5 +1,7 @@
 <?php
 
+$localEnvironment = in_array(env('APP_ENV', 'production'), ['local', 'testing'], true);
+
 return [
 
     /*
@@ -16,8 +18,11 @@ return [
     */
 
     'ssr' => [
-        'enabled' => true,
-        'url' => 'http://127.0.0.1:13714',
+        'enabled' => (bool) env('INERTIA_SSR_ENABLED', $localEnvironment),
+        'url' => env(
+            'INERTIA_SSR_URL',
+            $localEnvironment ? 'http://127.0.0.1:13714' : null,
+        ),
         // 'bundle' => base_path('bootstrap/ssr/ssr.mjs'),
 
     ],

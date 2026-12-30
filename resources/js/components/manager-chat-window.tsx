@@ -15,6 +15,7 @@ import type {
     AtlasConversation,
     AtlasConversationTitle,
 } from '../lib/atlas-chat-api';
+import { startVisibilityAwarePolling } from '../lib/visibility-aware-polling';
 import { BrandMark } from './brand-mark';
 import { ConfirmDeleteDialog } from './confirm-delete-dialog';
 import { SuccessToast } from './success-toast';
@@ -160,7 +161,6 @@ export function ManagerChatWindow() {
         }
 
         let isMounted = true;
-        let timer: ReturnType<typeof setTimeout> | undefined;
         const messageIds = pendingMessageKey.split(',').map(Number);
 
         async function pollMessages() {
@@ -235,17 +235,21 @@ export function ManagerChatWindow() {
                     setError(getAtlasChatErrorMessage(pollError));
                 }
             }
-
-            if (isMounted) {
-                timer = setTimeout(() => void pollMessages(), 1500);
-            }
         }
 
-        void pollMessages();
+        const stopPolling = startVisibilityAwarePolling(
+            pollMessages,
+            3000,
+            (pollError) => {
+                if (isMounted) {
+                    setError(getAtlasChatErrorMessage(pollError));
+                }
+            },
+        );
 
         return () => {
             isMounted = false;
-            clearTimeout(timer);
+            stopPolling();
         };
     }, [pendingMessageKey, selectedConversationId]);
 

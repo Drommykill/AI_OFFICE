@@ -4,6 +4,7 @@ import {
     conversationNeedsAiTitle,
     getAtlasChatErrorMessage,
 } from '../lib/atlas-chat-api';
+import { startVisibilityAwarePolling } from '../lib/visibility-aware-polling';
 import type {
     AtlasConversation,
     AtlasConversationTitle,
@@ -47,7 +48,6 @@ export function useAtlasConversationTitles({
             requestKey === '' ? [] : requestKey.split(',').map(Number),
         );
         let isMounted = true;
-        let timer: ReturnType<typeof setTimeout> | undefined;
 
         async function refreshTitles() {
             const results = await Promise.allSettled(
@@ -95,23 +95,26 @@ export function useAtlasConversationTitles({
                 onTitlesUpdated(titles);
             }
 
-            if (
+            return (
+                results.some((result) => result.status === 'rejected') ||
                 titles.some(
                     ({ title_status }) =>
                         title_status === 'pending' ||
                         title_status === 'processing' ||
                         title_status === 'idle',
                 )
-            ) {
-                timer = setTimeout(() => void refreshTitles(), 2500);
-            }
+            );
         }
 
-        void refreshTitles();
+        const stopPolling = startVisibilityAwarePolling(
+            refreshTitles,
+            5000,
+            (error) => onError(getAtlasChatErrorMessage(error)),
+        );
 
         return () => {
             isMounted = false;
-            clearTimeout(timer);
+            stopPolling();
         };
     }, [candidateKey, onError, onTitlesUpdated, requestKey]);
 }

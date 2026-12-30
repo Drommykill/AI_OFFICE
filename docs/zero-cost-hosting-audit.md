@@ -10,6 +10,9 @@ Belum ditemukan hosting internet yang memenuhi sekaligus Laravel 13, penyimpanan
 |---|---|---|---|
 | SKYHOST | **BELUM TERVERIFIKASI** | Nama provider tidak cukup spesifik; domain yang dicoba tidak memberikan dokumentasi resmi yang dapat diverifikasi | Jangan dipakai sebelum URL resmi dan persyaratan diperjelas |
 | InfinityFree | Mengiklankan gratis permanen, tanpa kartu/trial | PHP 8.5 tersedia, tetapi tidak ada SSH/Artisan, worker panjang, atau cron; root web tetap `htdocs` | Tidak cocok untuk aplikasi ini |
+| Render Free | Komputasi gratis dengan batas; jika kuota terlampaui tanpa metode pembayaran layanan dihentikan | Web tidur setelah idle, filesystem ephemeral, tidak ada persistent disk/worker gratis; Postgres kedaluwarsa 30 hari | Tidak cocok untuk produksi |
+| Hugging Face Spaces | Hardware CPU Basic tercantum gratis, tetapi Space Docker/Gradio umum mensyaratkan paket berbayar menurut dokumentasi saat ini | Static Space gratis; opsi ZeroGPU bukan backend Laravel/Ollama persisten | Bukan runtime AI atau hosting aplikasi yang memenuhi target |
+| Neon Free Postgres | Gratis permanen, bukan trial, tanpa kartu; kuota 100 CU-hours dan 1 GB/project | Hanya database PostgreSQL; aplikasi saat ini memakai MySQL serta masih memerlukan web, worker, dan storage terpisah | Kandidat komponen DB saja setelah migrasi dan pengujian, bukan solusi saat ini |
 | Oracle Cloud Always Free | Ada layanan Always Free, tetapi proses sign-up meminta kartu dan menampilkan kredit trial 30 hari | Compute berpotensi menjalankan Laravel, tetapi syarat pembayaran/trial melanggar kebijakan Rp0 | Dikecualikan |
 | Cloudflare Pages / Workers Free | Ada paket gratis dengan batas; paket Workers berbayar mulai US$5/bulan | Pages menyajikan aset statis; dokumentasi resmi yang diperiksa tidak mendokumentasikan runtime PHP native untuk Laravel 13 | Bukan kandidat backend Laravel yang terverifikasi |
 | Vercel Hobby | Paket Hobby tercantum gratis dengan kuota bulanan; ketentuan dapat berubah dan deployment dapat dihentikan | Container Runtime dan Daemons masih beta; database MySQL, runtime AI, dan artifact persisten tidak disediakan oleh aplikasi ini | **BLOCKED** untuk kebutuhan aplikasi lengkap; lihat audit Vercel di bawah |
@@ -39,6 +42,18 @@ Panduan Laravel InfinityFree dari administratornya menjelaskan bahwa:
 
 Kesimpulannya: meskipun label harga tampak memenuhi Rp0 dan PHP 8.5 ada, platform tersebut tidak menyediakan operasi background yang dipakai proyek dan deployment Laravel-nya menuntut konfigurasi root web yang rapuh. Tidak direkomendasikan untuk data pengguna.
 
+### Render Free — gratis untuk uji coba, bukan produksi
+
+Dokumentasi Render sendiri menyatakan free instance tidak ditujukan untuk aplikasi produksi. Web service berhenti setelah 15 menit tanpa trafik, filesystem-nya ephemeral, tidak mendukung persistent disk maupun one-off jobs, dan tidak menyediakan free background worker. Free Postgres hanya 1 GB dan kedaluwarsa 30 hari; backup tidak tersedia. Kuota penggunaan tertentu akan menghentikan service jika tidak ada metode pembayaran, tetapi penambahan metode pembayaran dapat membuat overage ditagihkan. Tidak direkomendasikan.
+
+### Hugging Face Spaces — bukan worker AI permanen gratis
+
+Dokumentasi Spaces saat ini menyebut static Spaces gratis, sementara pembuatan Docker/Gradio Space yang memakai compute mensyaratkan paket PRO/Team/Enterprise; daftar CPU Basic berharga nol tidak menghapus syarat paket tersebut. Pengecualian ZeroGPU untuk sejumlah Space Gradio gratis adalah layanan demo terbatasi, bukan worker Ollama privat dengan penyimpanan dan ketersediaan produksi. Tidak dipakai atau diaktifkan.
+
+### Neon Free — database komponen saja, bukan target aplikasi saat ini
+
+Neon menyatakan paket Free permanen, bukan trial, tanpa kartu; kuotanya mencakup 100 CU-hours dan 1 GB PostgreSQL per project, dengan compute scale-to-zero setelah 5 menit. Paket ini dapat dipertimbangkan sebagai komponen database jika aplikasi lebih dulu dimigrasikan dari MySQL ke PostgreSQL dan diuji. Neon tidak menyediakan Laravel web runtime, worker Laravel, atau keseluruhan storage artifacts yang dibutuhkan; tidak ada migrasi atau akun yang dibuat.
+
 ### Oracle Cloud Always Free — dikecualikan oleh kebijakan
 
 Halaman resmi menyebut kredit trial US$300 selama 30 hari dan meminta kartu kredit/debit untuk verifikasi akun; Oracle dapat melakukan authorization hold. Always Free dapat berlanjut setelah trial jika tidak pindah ke Pay As You Go, tetapi akun tetap dibuat melalui alur yang juga melibatkan trial dan kartu. Pindah ke Pay As You Go membuka risiko tagihan. Kapasitas bergantung pada region/ketersediaan, dan akun yang tidak aktif dapat ditangguhkan/diterminasi. Karena syarat mutlak pengguna melarang trial dan kartu, opsi ini tidak digunakan atau direkomendasikan, walaupun sebagian resource disebut Always Free.
@@ -57,7 +72,7 @@ Hobby mencantumkan 1 juta Function invocations, 4 jam Active CPU, dan 360 GB-hou
 
 Deployment Vercel otomatis memperoleh hostname `*.vercel.app` tanpa membeli domain. HTTPS pada deployment belum dikonfigurasi atau diuji dalam audit ini.
 
-Endpoint `/office/activity` dipanggil setiap 5 detik selama halaman Office terbuka. Jika dua pengguna membiarkan Office aktif terus selama 30 hari, endpoint itu sendiri menghasilkan sekitar 1.036.800 request (12 request/menit per pengguna), melewati jatah 1 juta Function invocations Hobby sebelum request lain; ini skenario batas atas, bukan prediksi pola pemakaian.
+Endpoint `/office/activity` dipanggil setiap 5 detik selama tab Office terlihat. Jika dua pengguna membiarkan Office aktif terus selama 30 hari, endpoint itu sendiri menghasilkan sekitar 1.036.800 request (12 request/menit per pengguna), melewati jatah 1 juta Function invocations Hobby sebelum request lain; ini skenario batas atas, bukan prediksi pola pemakaian. Tab tersembunyi kini menghentikan polling dan langsung refresh saat kembali terlihat. Polling pending messages/work plans menggunakan interval 3 detik, judul percakapan 5 detik per kandidat, rapat berjalan hingga dua request per 5 detik, serta menu aktivitas worker satu request per 15 detik; seluruhnya menambah volume saat fitur tersebut aktif.
 
 Container Functions berskala turun saat idle dan filesystem function tidak menjadi penyimpanan data permanen. Proyek memerlukan MySQL eksternal untuk data/session/cache/queue; belum ada database yang memenuhi syarat biaya Rp0 dan risiko billing nihil yang diverifikasi. File hasil video disimpan pada disk lokal, yang tidak memenuhi kebutuhan instance ephemeral/scale-down. Vercel Blob Hobby mencantumkan batas 1 GB, 10.000 operasi sederhana, 2.000 operasi lanjutan, dan 10 GB transfer per bulan. Saat batas Hobby Blob terlampaui, akses dijeda selama 30 hari tanpa overage; hal itu bukan penyimpanan tanpa batas atau jaminan permanen.
 
@@ -80,6 +95,9 @@ Daemons adalah beta dan worker idle tetap memakai kuota memory. Hobby menyediaka
 - [InfinityFree — hosting gratis, fitur dan klaim paket](https://www.infinityfree.com/)
 - [InfinityFree — pilihan PHP hingga 8.5](https://forum.infinityfree.com/t/php-version-selection-is-back/122754)
 - [InfinityFree — panduan Laravel, document root, queue, cron, dan Artisan](https://forum.infinityfree.com/t/how-to-install-a-laravel-site-on-infinityfree/118578)
+- [Render Free services, storage, worker, dan Postgres expiry](https://render.com/docs/free)
+- [Hugging Face Spaces overview, hardware, dan visibility](https://huggingface.co/docs/hub/spaces-overview)
+- [Neon permanent Free plan, quotas, and billing](https://neon.com/pricing)
 - [Oracle Cloud Free Tier dan FAQ](https://www.oracle.com/cloud/free/)
 - [Cloudflare Pages limits](https://developers.cloudflare.com/pages/platform/limits/)
 - [Cloudflare Workers pricing and free limits](https://developers.cloudflare.com/workers/platform/pricing/)

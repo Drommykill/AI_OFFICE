@@ -6,15 +6,34 @@ Belum ada target produksi yang memenuhi syarat Rp0 sekaligus kebutuhan Laravel 1
 
 **Deployment eksternal belum dilakukan.** Tidak ada migrasi dijalankan dan database development tidak disentuh. Sebelum deployment perlu persetujuan untuk memilih target serta pemisahan database baru; jangan pernah menunjuk produksi ke database development.
 
+## Arsitektur target: satu URL publik, layanan privat terpisah
+
+Pemisahan layanan bisa membuat satu URL utama tetap menjadi satu-satunya pintu masuk pengguna, tanpa menaruh seluruh beban pada satu web container:
+
+```text
+https://<host-utama>/
+        |
+        v
+Laravel web + React/Vite (public ingress)
+        |-- MySQL persisten (private network)
+        |-- queue broker / tabel jobs + worker tersupervisi
+        |-- private artifact/object storage
+        `-- Ollama/AI runtime (private authenticated network)
+```
+
+Browser hanya mengakses host utama. Database, queue, artifact storage, dan AI tidak boleh diekspos langsung ke internet; Laravel/worker mengaksesnya memakai kredensial server-side dan koneksi privat/TLS. Web dan worker dapat ditempatkan di layanan berbeda, tetapi keduanya harus berbagi database/queue yang sama. Memecahnya ke beberapa penyedia gratis tidak membuat biaya atau reliabilitas otomatis lebih baik: setiap komponen tetap perlu kuota yang jelas, persistensi, autentikasi, batas jaringan, dan perilaku berhenti aman.
+
+Arsitektur ini **belum dapat dijalankan dengan syarat Rp0 mutlak** berdasarkan provider yang diverifikasi. Render Free gagal pada worker, disk persisten, dan masa berlaku database; Vercel Hobby memiliki batas Daemon jauh di bawah 24/7 dan registry image berharga; InfinityFree tidak punya worker; Neon Free hanya PostgreSQL dengan kuota dan bukan pengganti MySQL tanpa migrasi. Tidak ada akun, layanan, jaringan privat, atau deployment yang dibuat. Source sekarang hanya memakai loopback Ollama dan Inertia SSR otomatis pada local/testing; production memerlukan `OLLAMA_BASE_URL` eksplisit, SSR nonaktif secara default, dan harus menetapkan `INERTIA_SSR_URL` jika SSR sengaja diaktifkan. Dengan demikian production tidak diam-diam menganggap laptop atau layanan loopback tersedia.
+
 ## Tahapan yang perlu dipenuhi setelah ada target yang layak
 
 1. Pastikan provider dan setiap komponennya bebas kartu/trial/upgrade/tagihan otomatis; catat batas kuota dan apa yang terjadi saat kuota habis.
 2. Verifikasi PHP >= 8.3 dan ekstensi Laravel, Composer atau cara membangun `vendor` lokal, Node/Vite build, document root `public/`, hak tulis `storage/` dan `bootstrap/cache/`, serta aturan persistensi/backup.
 3. Siapkan konfigurasi production terpisah. `APP_DEBUG=false`; simpan secrets hanya di environment server di luar document root; gunakan HTTPS, cookie session secure, dan jangan expose `.env`, database, storage privat, atau port Ollama.
 4. Buat database produksi baru dan rencana backup/restore. Jalankan migrasi hanya setelah ada persetujuan eksplisit dan hanya terhadap database deployment yang telah diverifikasi. Tidak ada migrasi yang dijalankan dalam audit ini.
-5. Tentukan queue database persisten serta worker yang benar-benar dapat hidup terus, memproses retry, dan menyimpan failed jobs. Aktifkan scheduler hanya bila jadwal memang digunakan dan platform menyediakan pemicu yang didukung. Jangan mengganti job penting menjadi sinkron hanya untuk menyiasati batas hosting.
+5. Tentukan queue database persisten serta worker yang benar-benar dapat hidup terus, memproses retry, dan menyimpan failed jobs. Konfigurasi queue menunda enqueue sampai transaksi database commit; `composer run queue:work` menjalankan worker dengan timeout 540 detik dan retry terbatas, tetapi berhenti setelah satu jam dan memerlukan supervisor/process manager untuk restart serta observasi failed jobs. Perintah tersebut belum membuktikan worker produksi dan tidak menyediakan supervisor. Aktifkan scheduler hanya bila jadwal memang digunakan dan platform menyediakan pemicu yang didukung. Jangan mengganti job penting menjadi sinkron hanya untuk menyiasati batas hosting.
 6. Jalankan Ollama lokal pada host privat yang sama atau jaringan privat yang terlindungi. Nonaktifkan fitur cloud; jangan siapkan provider berbayar/fallback. Saat AI/worker mati atau kuota habis, tampilkan status gagal/tertunda secara eksplisit dan jangan menghapus job secara diam-diam.
-7. Temuan audit yang menghalangi rilis—account linking OAuth Google, challenge 2FA Fortify, dan statistik queue lintas-workspace pada `/worker-activity`—sudah diperbaiki dan memiliki tes regresi. Seluruh 110 tes PHP (927 assertion) dan 23 tes JavaScript lulus. Tetap lakukan review konfigurasi dan smoke test pada target deployment sebelum membuka aplikasi ke internet.
+7. Temuan audit yang menghalangi rilis—account linking OAuth Google, challenge 2FA Fortify, dan statistik queue lintas-workspace pada `/worker-activity`—sudah diperbaiki dan memiliki tes regresi. Validasi lokal terbaru: 114 tes PHP (956 assertion), 26 tes JavaScript, PHPStan tanpa error, Pint lulus, dan production build lulus dengan peringatan optional-font/chunk-size. Tetap lakukan review konfigurasi dan smoke test pada target deployment sebelum membuka aplikasi ke internet.
 8. Jalankan test isolasi workspace, auth, artifact/private storage, CSRF/rate limiting, dan smoke test di perangkat desktop/tablet/mobile. Pastikan semua halaman dinamis hanya cache privat/no-store dan autentikasi tetap aktif.
 9. Dokumentasikan batas kapasitas dan pemilik backup. Tidak ada uptime, throughput, atau pemulihan bencana yang dapat dijanjikan dari opsi gratis yang ditemukan.
 
@@ -54,5 +73,8 @@ Jika provider menampilkan aktivasi trial, meminta kartu, meminta upgrade, memint
 - [Laravel queues](https://raw.githubusercontent.com/laravel/docs/13.x/queues.md)
 - [Laravel task scheduling](https://raw.githubusercontent.com/laravel/docs/13.x/scheduling.md)
 - [InfinityFree — panduan deployment Laravel](https://forum.infinityfree.com/t/how-to-install-a-laravel-site-on-infinityfree/118578)
+- [Render Free services and limitations](https://render.com/docs/free)
+- [Neon Free plan and billing](https://neon.com/pricing)
+- [Hugging Face Spaces hardware and visibility](https://huggingface.co/docs/hub/spaces-overview)
 - [Oracle Free Tier](https://www.oracle.com/cloud/free/)
 - [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)

@@ -52,42 +52,42 @@ export default function DirectorDashboard() {
                 <section className="mb-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
                     <article className="rounded-2xl border border-slate-700/70 bg-slate-900/80 p-6">
                         <p className="text-xs font-medium text-slate-500">
-                            AI Employees
+                            Demo AI Employees
                         </p>
                         <div className="mt-3 flex items-end justify-between">
                             <p className="text-3xl font-semibold text-slate-100">
                                 7
                             </p>
                             <p className="text-xs font-medium text-emerald-400">
-                                7 active
+                                Sample roster
                             </p>
                         </div>
                     </article>
 
                     <article className="rounded-2xl border border-slate-700/70 bg-slate-900/80 p-6">
                         <p className="text-xs font-medium text-slate-500">
-                            Tasks Today
+                            Demo Tasks Today
                         </p>
                         <div className="mt-3 flex items-end justify-between">
                             <p className="text-3xl font-semibold text-slate-100">
                                 12
                             </p>
                             <p className="text-xs font-medium text-cyan-400">
-                                4 in progress
+                                4 sample tasks in progress
                             </p>
                         </div>
                     </article>
 
                     <article className="rounded-2xl border border-slate-700/70 bg-slate-900/80 p-6">
                         <p className="text-xs font-medium text-slate-500">
-                            Completed
+                            Demo Completion
                         </p>
                         <div className="mt-3 flex items-end justify-between">
                             <p className="text-3xl font-semibold text-slate-100">
                                 68%
                             </p>
                             <p className="text-xs font-medium text-emerald-400">
-                                +8% today
+                                Sample statistic
                             </p>
                         </div>
                     </article>
@@ -98,7 +98,7 @@ export default function DirectorDashboard() {
                         </p>
                         <div className="mt-3 flex items-end justify-between">
                             <p className="text-lg font-semibold text-slate-100">
-                                Operational
+                                Preview
                             </p>
                             <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.65)]" />
                         </div>
@@ -156,8 +156,8 @@ export default function DirectorDashboard() {
                                             </p>
                                         </div>
                                         <span className="flex items-center gap-1.5 text-xs text-slate-500">
-                                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                                            Active
+                                            <span className="h-1.5 w-1.5 rounded-full bg-slate-500" />
+                                            Planned
                                         </span>
                                     </div>
                                 ))}
@@ -201,20 +201,24 @@ export default function DirectorDashboard() {
 
                 <section className="mt-8 grid gap-5 sm:grid-cols-3">
                     <article className="rounded-2xl border border-slate-700/70 bg-slate-900/80 px-5 py-4">
-                        <p className="text-xs text-slate-500">In Progress</p>
+                        <p className="text-xs text-slate-500">
+                            Demo In Progress
+                        </p>
                         <p className="mt-2 text-xl font-semibold text-cyan-300">
                             4
                         </p>
                     </article>
                     <article className="rounded-2xl border border-slate-700/70 bg-slate-900/80 px-5 py-4">
-                        <p className="text-xs text-slate-500">Pending Review</p>
+                        <p className="text-xs text-slate-500">
+                            Demo Pending Review
+                        </p>
                         <p className="mt-2 text-xl font-semibold text-amber-300">
                             3
                         </p>
                     </article>
                     <article className="rounded-2xl border border-slate-700/70 bg-slate-900/80 px-5 py-4">
                         <p className="text-xs text-slate-500">
-                            Completed Today
+                            Demo Completed Today
                         </p>
                         <p className="mt-2 text-xl font-semibold text-emerald-400">
                             5

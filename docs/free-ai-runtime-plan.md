@@ -2,7 +2,7 @@
 
 ## Kondisi proyek
 
-Konfigurasi aplikasi memilih provider default `ollama`, dengan base URL `http://127.0.0.1:11434` dan timeout yang dapat dikonfigurasi. Model lokal adalah pilihan yang sesuai kebijakan Rp0; dokumentasi Ollama menyebut model lokal berjalan pada hardware pemilik dan membutuhkan RAM/VRAM/disk yang cukup. Cloud Ollama memerlukan akun; panggilan hosted API memakai API key dan pemakaian cloud tunduk pada usage/balance/plan, sehingga tidak dipilih.
+Konfigurasi aplikasi memilih provider default `ollama`. Base URL loopback `http://127.0.0.1:11434` kini hanya menjadi default untuk environment `local` dan `testing`; di production, `OLLAMA_BASE_URL` wajib ditetapkan secara eksplisit dan konfigurasi kosong gagal dengan status layanan tidak tersedia. Ini mencegah deployment diam-diam mengirim permintaan ke loopback container yang bukan laptop pemilik. Model lokal adalah pilihan yang sesuai kebijakan Rp0; dokumentasi Ollama menyebut model lokal berjalan pada hardware pemilik dan membutuhkan RAM/VRAM/disk yang cukup. Cloud Ollama memerlukan akun; panggilan hosted API memakai API key dan pemakaian cloud tunduk pada usage/balance/plan, sehingga tidak dipilih.
 
 ## Pilihan yang memenuhi kebijakan secara teknis
 
@@ -19,11 +19,11 @@ Secara fungsi ini memungkinkan worker aplikasi dan Ollama berjalan tanpa biaya l
 
 ### C. Worker AI gratis pada provider
 
-Tidak ditemukan worker komputasi permanen gratis yang dapat diverifikasi memenuhi Laravel 13, antrean persistensi, akses lokal aman ke Ollama, kuota jelas, dan tanpa trial/kartu/risiko billing. Oracle tidak memenuhi aturan kartu/trial. InfinityFree melarang proses worker panjang. Jangan memindahkan AI ke API hosted.
+Tidak ditemukan worker komputasi permanen gratis yang dapat diverifikasi memenuhi Laravel 13, antrean persistensi, akses lokal aman ke Ollama, kuota jelas, dan tanpa trial/kartu/risiko billing. Oracle tidak memenuhi aturan kartu/trial. InfinityFree tidak menyediakan worker proses panjang. Render Free tidur saat idle dan tidak menyediakan worker/background jobs gratis; Hugging Face Spaces mensyaratkan paket berbayar untuk Space Docker/Gradio compute umum. Jangan memindahkan AI ke API hosted.
 
 ### Vercel bukan runtime AI yang siap digunakan
 
-`config/ai.php` memilih Ollama dengan URL default `http://127.0.0.1:11434`. Dari container Vercel, alamat loopback menunjuk ke container itu sendiri, bukan laptop pemilik proyek. Saat laptop mati, tidak ada runtime AI yang dapat melayani request. Tidak ditemukan alternatif AI online yang terverifikasi gratis permanen tanpa trial/kartu/tagihan dan dapat menjalankan model yang digunakan aplikasi.
+`config/ai.php` tidak lagi memakai loopback sebagai default di production. Namun, tanpa `OLLAMA_BASE_URL` ke runtime yang benar-benar dapat dijangkau backend melalui jaringan privat, permintaan AI production gagal secara eksplisit. Dari container Vercel, alamat loopback akan menunjuk ke container itu sendiri, bukan laptop pemilik proyek. Saat laptop mati, tidak ada runtime AI yang dapat melayani request. Tidak ditemukan alternatif AI online yang terverifikasi gratis permanen tanpa trial/kartu/tagihan dan dapat menjalankan model yang digunakan aplikasi.
 
 Vercel Hobby Daemons berstatus beta, memiliki kuota 420 GB-hours memory dan 5 CPU-hours per bulan, serta memerlukan image Daemon pada Container Registry yang mencantumkan harga US$0,10/GB-bulan. Karena itu tidak ada rancangan worker AI Vercel yang memenuhi kebijakan Rp0. Jangan mengekspos Ollama melalui port publik/tunnel atau mengganti provider tanpa persetujuan perubahan arsitektur.
 
@@ -41,6 +41,8 @@ Ollama mendokumentasikan `OLLAMA_NO_CLOUD=1` sebagai cara menonaktifkan fitur cl
 - [Ollama Quickstart — local model dan kebutuhan memori contoh](https://docs.ollama.com/quickstart.md)
 - [Ollama Cloud — akun dan penggunaan hosted API](https://docs.ollama.com/cloud.md)
 - [Ollama FAQ — local-only dan bind address default](https://docs.ollama.com/faq)
+- [Hugging Face Spaces — compute dan hardware](https://huggingface.co/docs/hub/spaces-overview)
+- [Render Free — idle sleep dan background worker](https://render.com/docs/free)
 - [Vercel Daemon limits](https://vercel.com/docs/daemons/limits)
 - [Vercel Container Registry pricing](https://vercel.com/docs/container-registry/limits-and-pricing)
 - [Konfigurasi AI proyek](../config/ai.php)

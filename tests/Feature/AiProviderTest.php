@@ -86,6 +86,26 @@ it('forwards a JSON schema output format to Ollama', function () {
         && $request['format']['required'] === ['ok']);
 });
 
+it('fails explicitly without attempting localhost when the Ollama URL is not configured', function () {
+    config(['ai.ollama.base_url' => null]);
+    Http::fake();
+
+    $exception = null;
+
+    try {
+        (new OllamaProvider)->generate('Say hello');
+    } catch (AiProviderException $caughtException) {
+        $exception = $caughtException;
+    }
+
+    expect($exception)->toBeInstanceOf(AiProviderException::class)
+        ->and($exception->errorType)->toBe(AiProviderException::CONFIGURATION_ERROR)
+        ->and($exception->publicMessage())->toBe('Layanan AI belum dikonfigurasi oleh administrator.')
+        ->and($exception->responseStatus())->toBe(503);
+
+    Http::assertNothingSent();
+});
+
 it('removes private reasoning blocks from Ollama responses', function () {
     config(['ai.ollama.base_url' => 'http://ollama.test']);
 

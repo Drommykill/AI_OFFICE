@@ -15,7 +15,10 @@ export interface AgentProfile {
     description: string;
     capabilities: string[];
     responsibilities: string[];
-    status: 'Connected' | 'Terkonfigurasi, belum bertugas';
+    status:
+        | 'Connected'
+        | 'Terkonfigurasi, belum bertugas'
+        | 'Terkonfigurasi; runtime belum diverifikasi';
 }
 
 interface AgentProfileCardProps {

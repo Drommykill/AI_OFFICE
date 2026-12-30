@@ -25,7 +25,7 @@ const agents: AgentProfile[] = [
             'Coordination',
             'Reporting',
         ],
-        status: 'Connected',
+        status: 'Terkonfigurasi; runtime belum diverifikasi',
     },
     {
         id: 'nova',
@@ -44,7 +44,7 @@ const agents: AgentProfile[] = [
             'Requirement analysis',
             'Reference collection',
         ],
-        status: 'Terkonfigurasi, belum bertugas',
+        status: 'Terkonfigurasi; runtime belum diverifikasi',
     },
     {
         id: 'cipher',
@@ -55,7 +55,7 @@ const agents: AgentProfile[] = [
             'Creates websites, writes code, and develops application features.',
         responsibilities: ['Create websites', 'Write code', 'Develop features'],
         capabilities: ['Web development', 'Coding', 'Feature implementation'],
-        status: 'Terkonfigurasi, belum bertugas',
+        status: 'Terkonfigurasi; runtime belum diverifikasi',
     },
     {
         id: 'pixel',
@@ -75,7 +75,7 @@ const agents: AgentProfile[] = [
             'Color systems',
             'Prototyping',
         ],
-        status: 'Terkonfigurasi, belum bertugas',
+        status: 'Terkonfigurasi; runtime belum diverifikasi',
     },
     {
         id: 'ledger',
@@ -94,7 +94,7 @@ const agents: AgentProfile[] = [
             'Requirement analysis',
             'Result evaluation',
         ],
-        status: 'Terkonfigurasi, belum bertugas',
+        status: 'Terkonfigurasi; runtime belum diverifikasi',
     },
     {
         id: 'sentinel',
@@ -105,7 +105,7 @@ const agents: AgentProfile[] = [
             'Tests features, finds bugs, and verifies the quality of completed work.',
         responsibilities: ['Test features', 'Find bugs', 'Check quality'],
         capabilities: ['Feature testing', 'Bug detection', 'Quality assurance'],
-        status: 'Terkonfigurasi, belum bertugas',
+        status: 'Terkonfigurasi; runtime belum diverifikasi',
     },
     {
         id: 'grace',
@@ -124,7 +124,7 @@ const agents: AgentProfile[] = [
             'Documentation',
             'Report preparation',
         ],
-        status: 'Terkonfigurasi, belum bertugas',
+        status: 'Terkonfigurasi; runtime belum diverifikasi',
     },
 ];
 

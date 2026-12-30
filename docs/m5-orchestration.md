@@ -13,11 +13,11 @@
 
 - AI jobs use a 540-second timeout, two attempts, and a bounded backoff.
 - The configured queue `retry_after` minimum is 1,200 seconds so a worker timeout and retry window do not make a job visible for duplicate processing prematurely.
-- Configure the Windows worker with a timeout below `retry_after`, for example `php artisan queue:work database --timeout=540 --tries=2`.
+- Database jobs are dispatched after their surrounding transaction commits. `composer run queue:work` runs the database-backed queues with a 540-second timeout and stops after one hour; a process supervisor is still required to restart and monitor it on a persistent host.
 - Agent tools and permissions remain empty. Work execution produces structured proposals and payloads; it does not edit source files, run commands, or contact external services.
 
 ## Operational gaps
 
-- The additive execution-tracking migration is pending on the local MySQL database. Apply it deliberately before using orchestration against that database; it was not run during implementation or verification.
-- Atlas routes are defined in `routes/web.php`, so they receive the web session/CSRF middleware. They do not currently have explicit authentication or rate limiting.
-- `work_plan_tasks.artifact_payload` stores structured content in the database; no artifact file store or filesystem writer is implemented.
+- The last read-only `migrate:status` check showed all registered migrations as `Ran` on local MySQL. No migration was executed during this verification; production migration still requires a separate, verified target and approval.
+- Atlas routes receive web session/CSRF middleware, `auth`, and `EnsureWorkspace`; controllers scope lookups to the authenticated user's workspace. Workspace authorization is covered by local feature tests, not a production deployment test.
+- `work_plan_tasks.artifact_payload` stores generated structured content in the database. Rendered video files use the private `artifacts` disk, which can be pointed at a persistent mount; persistence across redeploys remains unverified until a host provides that volume.

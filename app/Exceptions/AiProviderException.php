@@ -9,6 +9,8 @@ class AiProviderException extends RuntimeException
 {
     public const string CONNECTION_FAILED = 'connection_failed';
 
+    public const string CONFIGURATION_ERROR = 'configuration_error';
+
     public const string HTTP_ERROR = 'http_error';
 
     public const string INVALID_JSON = 'invalid_json';
@@ -34,6 +36,7 @@ class AiProviderException extends RuntimeException
     public function publicMessage(): string
     {
         return match ($this->errorType) {
+            self::CONFIGURATION_ERROR => 'Layanan AI belum dikonfigurasi oleh administrator.',
             self::CONNECTION_FAILED => 'Tidak dapat terhubung ke Ollama. Pastikan Ollama berjalan, lalu coba lagi.',
             self::MODEL_NOT_FOUND => 'Model AI belum tersedia di Ollama. Pastikan model yang dikonfigurasi sudah diunduh.',
             self::TIMEOUT => 'Permintaan ke Ollama melewati batas waktu. Coba lagi atau gunakan model yang lebih ringan.',
@@ -47,6 +50,7 @@ class AiProviderException extends RuntimeException
     public function responseStatus(): int
     {
         return match ($this->errorType) {
+            self::CONFIGURATION_ERROR => 503,
             self::CONNECTION_FAILED, self::MODEL_NOT_FOUND, self::TIMEOUT => 503,
             self::HTTP_ERROR => $this->statusCode !== null && ($this->statusCode >= 500 || $this->statusCode === 429)
                 ? 503

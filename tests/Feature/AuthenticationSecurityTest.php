@@ -126,3 +126,13 @@ it('authenticates a confirmed 2fa account with a valid one-time code', function 
 
     $this->assertAuthenticatedAs($user);
 });
+
+it('adds security headers to web responses', function () {
+    $this->withoutVite()
+        ->get('/login')
+        ->assertOk()
+        ->assertHeader('X-Content-Type-Options', 'nosniff')
+        ->assertHeader('X-Frame-Options', 'DENY')
+        ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+        ->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+});

@@ -15,6 +15,7 @@ import type {
     AtlasConversation,
     AtlasConversationTitle,
 } from '../lib/atlas-chat-api';
+import { startVisibilityAwarePolling } from '../lib/visibility-aware-polling';
 import { BrandMark } from './brand-mark';
 import { ConfirmDeleteDialog } from './confirm-delete-dialog';
 import { SuccessToast } from './success-toast';
@@ -156,7 +157,6 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
 
         const conversationId = selectedConversationId;
         let isMounted = true;
-        let timer: ReturnType<typeof setTimeout> | undefined;
         const messageIds = pendingMessageKey.split(',').map(Number);
 
         async function pollMessages() {
@@ -230,17 +230,21 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                     setError(getAtlasChatErrorMessage(pollError));
                 }
             }
-
-            if (isMounted) {
-                timer = setTimeout(() => void pollMessages(), 1500);
-            }
         }
 
-        void pollMessages();
+        const stopPolling = startVisibilityAwarePolling(
+            pollMessages,
+            3000,
+            (error) => {
+                if (isMounted) {
+                    setError(getAtlasChatErrorMessage(error));
+                }
+            },
+        );
 
         return () => {
             isMounted = false;
-            clearTimeout(timer);
+            stopPolling();
         };
     }, [pendingMessageKey, selectedConversationId]);
 
@@ -293,7 +297,6 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
 
         const conversationId = selectedConversationId;
         let isMounted = true;
-        let timer: ReturnType<typeof setTimeout> | undefined;
         const workPlanIds = pendingWorkPlanKey.split(',').map(Number);
 
         async function pollWorkPlans() {
@@ -409,17 +412,33 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                     });
                 }
             }
-
-            if (isMounted) {
-                timer = setTimeout(() => void pollWorkPlans(), 1500);
-            }
         }
 
-        void pollWorkPlans();
+        const stopPolling = startVisibilityAwarePolling(
+            pollWorkPlans,
+            3000,
+            (error) => {
+                if (isMounted) {
+                    setWorkPlansByConversation((current) => {
+                        const state = current[conversationId];
+
+                        return state
+                            ? {
+                                  ...current,
+                                  [conversationId]: {
+                                      ...state,
+                                      error: getAtlasChatErrorMessage(error),
+                                  },
+                              }
+                            : current;
+                    });
+                }
+            },
+        );
 
         return () => {
             isMounted = false;
-            clearTimeout(timer);
+            stopPolling();
         };
     }, [pendingWorkPlanKey, selectedConversationId]);
 

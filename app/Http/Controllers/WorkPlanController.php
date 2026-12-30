@@ -378,7 +378,7 @@ class WorkPlanController extends Controller
         }
 
         $storageDirectory = "projects/artifacts/{$deletedWorkPlanId}";
-        $disk = Storage::disk('local');
+        $disk = Storage::disk('artifacts');
 
         if (! $disk->deleteDirectory($storageDirectory)) {
             Log::warning('Failed to remove private artifacts for a deleted work plan.', [

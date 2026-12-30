@@ -38,6 +38,14 @@ return [
             'report' => false,
         ],
 
+        'artifacts' => [
+            'driver' => 'local',
+            'root' => env('ARTIFACTS_PATH', storage_path('app/private')),
+            'serve' => false,
+            'throw' => true,
+            'report' => true,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

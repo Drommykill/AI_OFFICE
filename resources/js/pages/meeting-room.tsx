@@ -9,6 +9,7 @@ import {
     atlasChatRequest,
     getAtlasChatErrorMessage,
 } from '../lib/atlas-chat-api';
+import { startVisibilityAwarePolling } from '../lib/visibility-aware-polling';
 
 type MeetingStatus = 'running' | 'awaiting_director' | 'completed' | 'failed';
 
@@ -167,18 +168,22 @@ export default function MeetingRoomPage() {
             };
         }
 
-        const intervalId = window.setInterval(() => {
-            void loadSelectedMeeting();
-            void refreshMeetings().catch((requestError: unknown) => {
+        const stopPolling = startVisibilityAwarePolling(
+            async () => {
+                await loadSelectedMeeting();
+                await refreshMeetings();
+            },
+            5000,
+            (requestError) => {
                 if (isMounted) {
                     setError(getAtlasChatErrorMessage(requestError));
                 }
-            });
-        }, 3000);
+            },
+        );
 
         return () => {
             isMounted = false;
-            window.clearInterval(intervalId);
+            stopPolling();
         };
     }, [refreshMeetings, selectedMeeting?.status, selectedMeetingId]);
 
@@ -328,7 +333,7 @@ export default function MeetingRoomPage() {
                     </div>
                     <span className="inline-flex w-fit items-center gap-2 border border-emerald-400/20 bg-emerald-400/[0.06] px-3 py-2 text-[10px] font-semibold tracking-[0.08em] text-emerald-300 uppercase">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                        Diproses berurutan via Ollama
+                        Ollama lokal · runtime belum diverifikasi
                     </span>
                 </section>
 

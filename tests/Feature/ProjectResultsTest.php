@@ -170,7 +170,7 @@ it('rejects descriptive text disguised as a video and offers a real render actio
 });
 
 it('stores a rendered MP4 only after validating its container and downloads binary bytes', function () {
-    Storage::fake('local');
+    Storage::fake('artifacts');
 
     $conversation = createWorkspaceConversation(['agent_role' => 'atlas']);
     $workPlan = $conversation->workPlans()->create([
@@ -246,8 +246,8 @@ it('stores a rendered MP4 only after validating its container and downloads bina
         ->and($storedArtifact['size_bytes'])->toBe(strlen($video))
         ->and($storedArtifact['storage_path'])->toStartWith('projects/artifacts/');
 
-    Storage::disk('local')->assertExists($storedArtifact['storage_path']);
-    expect(Storage::disk('local')->get($storedArtifact['storage_path']))->toBe($video);
+    Storage::disk('artifacts')->assertExists($storedArtifact['storage_path']);
+    expect(Storage::disk('artifacts')->get($storedArtifact['storage_path']))->toBe($video);
 
     $this->get('/projects')
         ->assertOk()
@@ -272,7 +272,7 @@ it('stores a rendered MP4 only after validating its container and downloads bina
 });
 
 it('removes privately stored video files when deleting their project', function () {
-    Storage::fake('local');
+    Storage::fake('artifacts');
 
     $conversation = createWorkspaceConversation(['agent_role' => 'atlas']);
     $workPlan = $conversation->workPlans()->create([
@@ -292,13 +292,13 @@ it('removes privately stored video files when deleting their project', function 
         ],
     ]);
     $storagePath = "projects/artifacts/{$workPlan->id}/{$task->id}/video.mp4";
-    Storage::disk('local')->put($storagePath, 'video bytes');
+    Storage::disk('artifacts')->put($storagePath, 'video bytes');
 
     $this->delete(route('work-plans.destroy', $workPlan))
         ->assertOk()
         ->assertJsonPath('data.id', $workPlan->id);
 
-    Storage::disk('local')->assertMissing($storagePath);
+    Storage::disk('artifacts')->assertMissing($storagePath);
 });
 
 it('previews local source files and downloads a project task as a zip folder', function () {
