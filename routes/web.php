@@ -9,10 +9,15 @@ use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\WorkerActivityController;
 use App\Http\Controllers\WorkPlanController;
 use App\Http\Middleware\EnsureWorkspace;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Http\Controllers\TwoFactorAuthenticatedSessionController;
 
-Route::inertia('/', 'welcome')->name('home');
+Route::get('/', function (Request $request): RedirectResponse {
+    return redirect()->route($request->user() !== null ? 'director.access' : 'login');
+})->name('home');
+
 Route::inertia('/w', 'welcome');
 
 Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirect'])->name('auth.google.redirect');

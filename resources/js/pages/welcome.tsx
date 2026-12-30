@@ -27,7 +27,7 @@ export default function Welcome() {
                 <div className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-7xl flex-col">
                     <header className="flex items-center justify-between">
                         <Link
-                            href="/"
+                            href="/w"
                             className="flex items-center gap-3"
                             aria-label="AI Virtual Company home"
                         >
