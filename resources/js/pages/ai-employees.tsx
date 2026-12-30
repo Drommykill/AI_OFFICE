@@ -144,7 +144,7 @@ export default function AIEmployees() {
                         <p className="mb-1 text-xs font-medium tracking-[0.16em] text-cyan-400 uppercase">
                             Agent directory
                         </p>
-                        <h1 className="text-2xl font-semibold text-white sm:text-3xl">
+                        <h1 className="text-2xl font-semibold text-slate-100 sm:text-3xl">
                             AI Employees
                         </h1>
                     </div>

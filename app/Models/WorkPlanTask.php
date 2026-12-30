@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,10 +16,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property list<string> $depends_on
  * @property string $status
  * @property string|null $output_summary
- * @property array{evidence: list<string>, assumptions: list<string>, model: string}|null $result_payload
- * @property array{name: string, media_type: string, content: string}|null $artifact_payload
+ * @property array{evidence: list<string>, assumptions: list<string>, model: string, generation_seconds?: int}|null $result_payload
+ * @property array<string, mixed>|null $artifact_payload
  * @property string|null $error_type
  * @property string|null $error_message
+ * @property CarbonImmutable|null $processing_at
  */
 #[Fillable([
     'work_plan_id',

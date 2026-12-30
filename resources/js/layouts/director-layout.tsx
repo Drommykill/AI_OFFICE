@@ -2,16 +2,20 @@ import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { DirectorHeader } from '../components/director-header';
 import { DirectorSidebar } from '../components/director-sidebar';
+import type { WorkspaceIconName } from '../components/workspace-icon';
+import { WorkspaceIcon } from '../components/workspace-icon';
 import { useWorkspaceTransition } from '../components/workspace-transition';
 
 const mobileNavigation = [
-    { label: 'Overview', href: '/director' },
-    { label: 'Employees', href: '/employees' },
-    { label: 'Chat', href: '/manager' },
-    { label: 'Meetings', href: '/meeting-room' },
-    { label: 'Tasks', href: '/tasks' },
-    { label: 'Office', href: '/office' },
-];
+    { label: 'Overview', href: '/director', icon: 'overview' },
+    { label: 'Employees', href: '/employees', icon: 'employees' },
+    { label: 'Chat', href: '/manager', icon: 'chat' },
+    { label: 'Meetings', href: '/meeting-room', icon: 'meetings' },
+    { label: 'Tasks', href: '/tasks', icon: 'tasks' },
+    { label: 'Projects', href: '/projects', icon: 'projects' },
+    { label: 'Pantauan AI', href: '/ai-monitor', icon: 'monitor' },
+    { label: 'Office', href: '/office', icon: 'office' },
+] satisfies { label: string; href: string; icon: WorkspaceIconName }[];
 
 interface DirectorLayoutProps {
     children: ReactNode;
@@ -29,16 +33,16 @@ export function DirectorLayout({
     const navigateWithTransition = useWorkspaceTransition();
 
     return (
-        <div className="min-h-screen bg-[#09111f] text-slate-100">
+        <div className="min-h-screen bg-[#f7f8f6] text-slate-100">
             <DirectorSidebar
                 activeRoute={activeRoute}
                 onNavigate={navigateWithTransition}
             />
 
-            <div className="min-h-screen lg:pl-[248px]">
+            <div className="min-h-screen lg:pl-[256px]">
                 <DirectorHeader title={title} subtitle={subtitle} />
                 <nav
-                    className="flex gap-1 overflow-x-auto border-b border-slate-800 bg-white px-3 py-2 lg:hidden"
+                    className="workspace-mobile-nav flex gap-1 overflow-x-auto border-b border-slate-800 bg-white px-3 py-2 lg:hidden"
                     aria-label="Workspace navigation"
                 >
                     {mobileNavigation.map((item) => {
@@ -56,13 +60,16 @@ export function DirectorLayout({
                                     )
                                 }
                                 aria-current={active ? 'page' : undefined}
-                                className={`shrink-0 rounded-md px-3 py-2 text-xs transition-colors ${
+                                className={`workspace-mobile-nav__link flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-xs transition-colors ${
                                     active
                                         ? 'bg-[#edf1ed] font-semibold text-[#405748]'
                                         : 'text-slate-400 hover:bg-slate-50 hover:text-slate-100'
                                 }`}
                             >
-                                {item.label}
+                                <WorkspaceIcon name={item.icon} />
+                                <span className="workspace-mobile-nav__label">
+                                    {item.label}
+                                </span>
                             </Link>
                         );
                     })}

@@ -16,7 +16,7 @@ export interface AtlasChatMessage {
 export interface AtlasConversation {
     id: number;
     title: string | null;
-    title_status: 'idle' | 'pending' | 'completed' | 'failed';
+    title_status: 'idle' | 'pending' | 'processing' | 'completed' | 'failed';
     agent_role: string;
     status: string;
     metadata: Record<string, unknown> | null;
@@ -50,7 +50,11 @@ export function getConversationTitleLabel(
     }
 
     if (conversation.title_status === 'pending') {
-        return 'AI sedang menentukan topik...';
+        return 'Menunggu judul percakapan...';
+    }
+
+    if (conversation.title_status === 'processing') {
+        return 'AI sedang menyusun judul...';
     }
 
     if (conversation.title_status === 'failed') {
@@ -124,6 +128,16 @@ export interface ApiEnvelope<T> {
     data: T;
 }
 
+export class AtlasChatRequestError extends Error {
+    constructor(
+        message: string,
+        public readonly status: number,
+    ) {
+        super(message);
+        this.name = 'AtlasChatRequestError';
+    }
+}
+
 const errorMessages: Record<string, string> = {
     connection_failed:
         'Tidak dapat terhubung ke Ollama. Pastikan Ollama berjalan, lalu coba lagi.',
@@ -168,18 +182,26 @@ function getXsrfToken(): string | undefined {
 export async function atlasChatRequest<T>(
     url: string,
     method = 'GET',
-    body?: Record<string, unknown>,
+    body?: Record<string, unknown> | Blob,
 ): Promise<ApiEnvelope<T>> {
     const csrfToken = getXsrfToken();
+    const isBinaryBody = body instanceof Blob;
     const response = await fetch(url, {
         method,
         credentials: 'same-origin',
         headers: {
             Accept: 'application/json',
-            'Content-Type': 'application/json',
+            'Content-Type': isBinaryBody
+                ? body.type || 'application/octet-stream'
+                : 'application/json',
             ...(csrfToken === undefined ? {} : { 'X-XSRF-TOKEN': csrfToken }),
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body:
+            body === undefined
+                ? undefined
+                : isBinaryBody
+                  ? body
+                  : JSON.stringify(body),
     });
     let payload:
         | (ApiEnvelope<T> & {
@@ -195,8 +217,9 @@ export async function atlasChatRequest<T>(
         };
     } catch {
         if (!response.ok) {
-            throw new Error(
+            throw new AtlasChatRequestError(
                 'Server AI memberikan respons yang tidak valid. Silakan coba lagi.',
+                response.status,
             );
         }
 
@@ -206,13 +229,14 @@ export async function atlasChatRequest<T>(
     }
 
     if (!response.ok) {
-        throw new Error(
+        throw new AtlasChatRequestError(
             typeof payload?.message === 'string'
                 ? payload.message
                 : typeof payload?.error_type === 'string'
                   ? (errorMessages[payload.error_type] ??
                     'Permintaan ke Atlas tidak berhasil. Silakan coba lagi.')
                   : 'Permintaan ke Atlas tidak berhasil. Silakan coba lagi.',
+            response.status,
         );
     }
 

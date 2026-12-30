@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Message;
+use App\Services\Ai\AgentResponseSanitizer;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -22,7 +23,9 @@ class MessageResource extends JsonResource
             'sender_type' => $this->sender_type,
             'agent_role' => $this->agent_role,
             'role' => $this->role,
-            'content' => $this->content,
+            'content' => $this->sender_type === 'agent'
+                ? AgentResponseSanitizer::sanitize($this->content)
+                : $this->content,
             'metadata' => $this->metadata,
             'status' => $this->status,
             'error_type' => $this->error_type,

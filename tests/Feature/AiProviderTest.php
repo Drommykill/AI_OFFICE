@@ -53,11 +53,81 @@ it('forwards the format and system options to Ollama', function () {
         'model' => 'qwen3:8b',
         'format' => 'json',
         'system' => 'Respond only with JSON.',
+        'think' => false,
+        'options' => ['num_predict' => 2048],
     ]);
 
     Http::assertSent(fn (Request $request): bool => $request['format'] === 'json'
         && $request['system'] === 'Respond only with JSON.'
+        && $request['think'] === false
+        && $request['options']['num_predict'] === 2048
         && $request['model'] === 'qwen3:8b');
+});
+
+it('forwards a JSON schema output format to Ollama', function () {
+    config(['ai.ollama.base_url' => 'http://ollama.test']);
+
+    Http::fake([
+        'http://ollama.test/api/generate' => Http::response([
+            'model' => 'qwen3:4b',
+            'response' => '{"ok":true}',
+        ]),
+    ]);
+
+    (new OllamaProvider)->generate('Return JSON', [
+        'format' => [
+            'type' => 'object',
+            'properties' => ['ok' => ['type' => 'boolean']],
+            'required' => ['ok'],
+        ],
+    ]);
+
+    Http::assertSent(fn (Request $request): bool => $request['format']['type'] === 'object'
+        && $request['format']['required'] === ['ok']);
+});
+
+it('removes private reasoning blocks from Ollama responses', function () {
+    config(['ai.ollama.base_url' => 'http://ollama.test']);
+
+    Http::fake([
+        'http://ollama.test/api/generate' => Http::response([
+            'model' => 'qwen3:4b',
+            'response' => "<think>Private reasoning should not be shown.</think>\nJawaban untuk Director.",
+        ]),
+    ]);
+
+    $result = (new OllamaProvider)->generate('Say hello');
+
+    expect($result['content'])->toBe('Jawaban untuk Director.');
+});
+
+it('removes reasoning before an unmatched closing think marker', function () {
+    config(['ai.ollama.base_url' => 'http://ollama.test']);
+
+    Http::fake([
+        'http://ollama.test/api/generate' => Http::response([
+            'model' => 'qwen3:4b',
+            'response' => 'Reasoning without an opening marker.</think> Jawaban akhir.',
+        ]),
+    ]);
+
+    $result = (new OllamaProvider)->generate('Say hello');
+
+    expect($result['content'])->toBe('Jawaban akhir.');
+});
+
+it('rejects an incomplete thinking block rather than exposing its contents', function () {
+    config(['ai.ollama.base_url' => 'http://ollama.test']);
+
+    Http::fake([
+        'http://ollama.test/api/generate' => Http::response([
+            'model' => 'qwen3:4b',
+            'response' => '<think>Unfinished private reasoning.',
+        ]),
+    ]);
+
+    expect(fn () => (new OllamaProvider)->generate('Say hello'))
+        ->toThrow(AiProviderException::class, 'response field must be a non-empty string.');
 });
 
 it('throws an AiProviderException when Ollama returns an HTTP error', function () {

@@ -6,6 +6,7 @@ interface ConfirmDeleteDialogProps {
     title: string;
     description: string;
     isDeleting: boolean;
+    confirmLabel?: string;
     errorMessage?: string | null;
     onConfirm: () => void;
     onCancel: () => void;
@@ -16,6 +17,7 @@ export function ConfirmDeleteDialog({
     title,
     description,
     isDeleting,
+    confirmLabel = 'Ya, hapus riwayat',
     errorMessage = null,
     onConfirm,
     onCancel,
@@ -99,7 +101,7 @@ export function ConfirmDeleteDialog({
                         disabled={isDeleting}
                         className="border border-rose-300/20 bg-rose-400/15 px-4 py-2 text-xs font-semibold text-rose-100 transition hover:bg-rose-400/25 disabled:cursor-wait disabled:opacity-60"
                     >
-                        {isDeleting ? 'Menghapus...' : 'Ya, hapus riwayat'}
+                        {isDeleting ? 'Menghapus...' : confirmLabel}
                     </button>
                 </div>
             </section>

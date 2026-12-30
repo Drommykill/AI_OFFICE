@@ -1,3 +1,4 @@
+import { AgentPixelAvatar } from './agent-pixel-avatar';
 import type { AgentProfile } from './agent-profile-card';
 
 interface AgentDetailPanelProps {
@@ -8,13 +9,10 @@ export function AgentDetailPanel({ agent }: AgentDetailPanelProps) {
     return (
         <aside className="rounded-lg border border-slate-800 bg-[#0d192a] xl:sticky xl:top-[96px]">
             <div className="flex items-center gap-3 border-b border-slate-800 px-5 py-4">
-                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-cyan-400/20 bg-cyan-400/[0.08] text-sm font-semibold text-cyan-300">
-                    {agent.name
-                        .split(' ')
-                        .map((part) => part[0])
-                        .join('')
-                        .slice(0, 2)}
-                </div>
+                <AgentPixelAvatar
+                    role={agent.officeRole}
+                    className="h-10 w-10 rounded-lg border border-cyan-400/20 bg-cyan-400/[0.08] p-1"
+                />
                 <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-slate-100">
                         {agent.name}

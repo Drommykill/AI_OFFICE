@@ -8,18 +8,24 @@ use App\Jobs\GenerateAtlasReplyJob;
 use App\Jobs\GenerateConversationTitleJob;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Services\Ai\AgentRegistry;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class AtlasChatController extends Controller
 {
-    public function index(): AnonymousResourceCollection
+    public function index(Request $request): AnonymousResourceCollection
     {
-        $conversations = Conversation::query()
-            ->where('agent_role', 'atlas')
+        $validated = $request->validate([
+            'agent_role' => ['sometimes', 'string', Rule::in(AgentRegistry::keys())],
+        ]);
+
+        $conversations = $this->workspaceFor($request)->conversations()
+            ->where('agent_role', $validated['agent_role'] ?? 'atlas')
             ->with([
                 'messages' => static function (Relation $messages): void {
                     $messages->orderBy('created_at')->orderBy('id');
@@ -35,11 +41,12 @@ class AtlasChatController extends Controller
     {
         $validated = $request->validate([
             'title' => ['nullable', 'string', 'max:255'],
+            'agent_role' => ['sometimes', 'string', Rule::in(AgentRegistry::keys())],
         ]);
 
-        $conversation = Conversation::query()->create([
+        $conversation = $this->workspaceFor($request)->conversations()->create([
             'title' => $validated['title'] ?? null,
-            'agent_role' => 'atlas',
+            'agent_role' => $validated['agent_role'] ?? 'atlas',
         ]);
 
         return response()->json([
@@ -47,9 +54,9 @@ class AtlasChatController extends Controller
         ], 201);
     }
 
-    public function show(Conversation $conversation): ConversationResource
+    public function show(Request $request, Conversation $conversation): ConversationResource
     {
-        $this->ensureAtlasConversation($conversation);
+        $conversation = $this->conversationForUser($request, $conversation);
 
         $conversation->load([
             'messages' => static function (Relation $messages): void {
@@ -60,9 +67,9 @@ class AtlasChatController extends Controller
         return new ConversationResource($conversation);
     }
 
-    public function showTitle(Conversation $conversation): JsonResponse
+    public function showTitle(Request $request, Conversation $conversation): JsonResponse
     {
-        $this->ensureAtlasConversation($conversation);
+        $conversation = $this->conversationForUser($request, $conversation);
 
         return response()->json([
             'data' => [
@@ -73,12 +80,13 @@ class AtlasChatController extends Controller
         ]);
     }
 
-    public function requestTitle(Conversation $conversation): JsonResponse
+    public function requestTitle(Request $request, Conversation $conversation): JsonResponse
     {
-        $this->ensureAtlasConversation($conversation);
+        $conversation = $this->conversationForUser($request, $conversation);
+        $workspace = $this->workspaceFor($request);
 
-        $titleStatus = DB::transaction(function () use ($conversation): string {
-            $conversation = Conversation::query()
+        $titleStatus = DB::transaction(function () use ($conversation, $workspace): string {
+            $conversation = $workspace->conversations()
                 ->lockForUpdate()
                 ->whereKey($conversation->getKey())
                 ->firstOrFail();
@@ -90,15 +98,17 @@ class AtlasChatController extends Controller
                 return $conversation->title_status;
             }
 
-            if ($conversation->title_status !== 'pending') {
+            if (! in_array($conversation->title_status, ['pending', 'processing'], true)) {
                 $conversation->update(['title_status' => 'pending']);
 
                 GenerateConversationTitleJob::dispatch($conversation->getKey())
                     ->onConnection('database')
                     ->afterCommit();
+
+                return 'pending';
             }
 
-            return 'pending';
+            return $conversation->title_status;
         });
 
         return response()->json([
@@ -107,15 +117,16 @@ class AtlasChatController extends Controller
                 'title' => $conversation->title,
                 'title_status' => $titleStatus,
             ],
-        ], $titleStatus === 'pending' ? 202 : 200);
+        ], in_array($titleStatus, ['pending', 'processing'], true) ? 202 : 200);
     }
 
-    public function destroy(Conversation $conversation): JsonResponse
+    public function destroy(Request $request, Conversation $conversation): JsonResponse
     {
-        $this->ensureAtlasConversation($conversation);
+        $conversation = $this->conversationForUser($request, $conversation);
+        $workspace = $this->workspaceFor($request);
 
-        DB::transaction(function () use ($conversation): void {
-            $conversation = Conversation::query()
+        DB::transaction(function () use ($conversation, $workspace): void {
+            $conversation = $workspace->conversations()
                 ->lockForUpdate()
                 ->whereKey($conversation->getKey())
                 ->firstOrFail();
@@ -128,22 +139,23 @@ class AtlasChatController extends Controller
 
     public function storeMessage(Request $request, Conversation $conversation): JsonResponse
     {
-        $this->ensureAtlasConversation($conversation);
+        $conversation = $this->conversationForUser($request, $conversation);
+        $workspace = $this->workspaceFor($request);
 
         /** @var array{content: string} $validated */
         $validated = $request->validate([
             'content' => ['required', 'string', 'max:4000'],
         ]);
 
-        $directorMessage = DB::transaction(function () use ($conversation, $validated): Message {
-            $conversation = Conversation::query()
+        $directorMessage = DB::transaction(function () use ($conversation, $validated, $workspace): Message {
+            $conversation = $workspace->conversations()
                 ->lockForUpdate()
                 ->whereKey($conversation->getKey())
                 ->firstOrFail();
 
             $message = $conversation->messages()->create([
                 'sender_type' => 'director',
-                'agent_role' => 'atlas',
+                'agent_role' => $conversation->agent_role,
                 'role' => 'user',
                 'content' => $validated['content'],
                 'status' => 'pending',
@@ -151,11 +163,12 @@ class AtlasChatController extends Controller
 
             GenerateAtlasReplyJob::dispatch($message->getKey())
                 ->onConnection('database')
+                ->onQueue('chat')
                 ->afterCommit();
 
             if (
                 GenerateConversationTitleJob::needsTitle($conversation->title)
-                && $conversation->title_status !== 'pending'
+                && ! in_array($conversation->title_status, ['pending', 'processing'], true)
             ) {
                 $conversation->update(['title_status' => 'pending']);
 
@@ -177,8 +190,8 @@ class AtlasChatController extends Controller
         Conversation $conversation,
         Message $message,
     ): JsonResponse {
-        $this->ensureAtlasConversation($conversation);
-        abort_unless($message->conversation_id === $conversation->id, 404);
+        $conversation = $this->conversationForUser($request, $conversation);
+        $message = $conversation->messages()->whereKey($message->getKey())->firstOrFail();
 
         $message->load('reply');
 
@@ -192,8 +205,19 @@ class AtlasChatController extends Controller
         ]);
     }
 
-    private function ensureAtlasConversation(Conversation $conversation): void
+    private function ensureAgentConversation(Conversation $conversation): void
     {
-        abort_unless($conversation->agent_role === 'atlas', 404);
+        abort_unless(in_array($conversation->agent_role, AgentRegistry::keys(), true), 404);
+    }
+
+    private function conversationForUser(Request $request, Conversation $conversation): Conversation
+    {
+        $conversation = $this->workspaceFor($request)->conversations()
+            ->whereKey($conversation->getKey())
+            ->firstOrFail();
+
+        $this->ensureAgentConversation($conversation);
+
+        return $conversation;
     }
 }

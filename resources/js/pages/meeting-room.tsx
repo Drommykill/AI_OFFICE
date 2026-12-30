@@ -1,6 +1,7 @@
 import { Head } from '@inertiajs/react';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { BrandMark } from '../components/brand-mark';
 import { ConfirmDeleteDialog } from '../components/confirm-delete-dialog';
 import { SuccessToast } from '../components/success-toast';
 import { DirectorLayout } from '../layouts/director-layout';
@@ -311,10 +312,10 @@ export default function MeetingRoomPage() {
             >
                 <section className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                     <div>
-                        <p className="mb-1 text-[10px] font-semibold tracking-[0.18em] text-[#d6ac5f] uppercase">
+                        <p className="mb-1 text-[10px] font-semibold tracking-[0.18em] text-[#5b7362] uppercase">
                             Kolaborasi Employee
                         </p>
-                        <h1 className="text-2xl font-semibold text-white sm:text-3xl">
+                        <h1 className="text-2xl font-semibold text-slate-100 sm:text-3xl">
                             Rapat tim AI
                         </h1>
                         <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
@@ -349,7 +350,7 @@ export default function MeetingRoomPage() {
                 )}
 
                 <div className="grid min-h-[660px] gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
-                    <aside className="flex flex-col border border-slate-800 bg-[#0b1526]">
+                    <aside className="flex flex-col border border-slate-800 bg-white">
                         <form
                             onSubmit={handleCreateMeeting}
                             className="border-b border-slate-800 p-4"
@@ -371,14 +372,14 @@ export default function MeetingRoomPage() {
                                 }
                                 placeholder="Contoh: diskusikan rencana peluncuran situs..."
                                 rows={4}
-                                className="w-full resize-y border border-slate-700 bg-[#08111f] px-3 py-2 text-sm leading-5 text-slate-100 transition outline-none placeholder:text-slate-600 focus:border-[#d6ac5f]/60"
+                                className="w-full resize-y border border-slate-800 bg-slate-50 px-3 py-2 text-sm leading-5 text-slate-100 transition outline-none placeholder:text-slate-500 focus:border-[#5b7362]"
                             />
                             <button
                                 type="submit"
                                 disabled={
                                     isSubmitting || objective.trim().length < 5
                                 }
-                                className="mt-3 flex w-full items-center justify-center gap-2 bg-[#d6ac5f] px-3 py-2.5 text-xs font-bold tracking-[0.06em] text-[#17130b] uppercase transition hover:bg-[#e6c27b] disabled:cursor-not-allowed disabled:opacity-50"
+                                className="mt-3 flex w-full items-center justify-center gap-2 bg-[#5b7362] px-3 py-2.5 text-xs font-bold tracking-[0.06em] text-white uppercase transition hover:bg-[#4a6251] disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 {isSubmitting
                                     ? 'Memulai rapat...'
@@ -419,8 +420,8 @@ export default function MeetingRoomPage() {
                                         }
                                         className={`w-full border px-3 py-3 text-left transition ${
                                             selectedMeetingId === meeting.id
-                                                ? 'border-[#d6ac5f]/30 bg-[#d6ac5f]/[0.07]'
-                                                : 'border-transparent hover:border-slate-700 hover:bg-slate-800/40'
+                                                ? 'border-[#5b7362]/30 bg-[#edf1ed]'
+                                                : 'border-transparent hover:border-slate-800 hover:bg-slate-50'
                                         }`}
                                     >
                                         <span className="block truncate text-xs font-semibold text-slate-200">
@@ -440,13 +441,11 @@ export default function MeetingRoomPage() {
                         </div>
                     </aside>
 
-                    <section className="flex min-h-[660px] flex-col border border-slate-800 bg-[#0b1526]">
+                    <section className="flex min-h-[660px] flex-col border border-slate-800 bg-white">
                         {selectedMeeting === null ? (
                             <div className="m-auto max-w-md px-6 py-16 text-center">
-                                <div className="mx-auto mb-5 grid h-14 w-14 place-items-center border border-[#d6ac5f]/20 bg-[#d6ac5f]/[0.06] text-xl text-[#d6ac5f]">
-                                    ◉
-                                </div>
-                                <h2 className="text-lg font-semibold text-white">
+                                <BrandMark className="mx-auto mb-5 h-14 w-14 text-[#5b7362]" />
+                                <h2 className="text-lg font-semibold text-slate-100">
                                     Ruang kolaborasi tim
                                 </h2>
                                 <p className="mt-2 text-sm leading-6 text-slate-400">
@@ -459,7 +458,7 @@ export default function MeetingRoomPage() {
                                         (employee) => (
                                             <span
                                                 key={employee.name}
-                                                className="border border-slate-800 bg-[#08111f] px-2.5 py-1.5 text-[10px] text-slate-400"
+                                                className="border border-slate-800 bg-slate-50 px-2.5 py-1.5 text-[10px] text-slate-400"
                                             >
                                                 {employee.name}
                                             </span>
@@ -471,14 +470,14 @@ export default function MeetingRoomPage() {
                             <>
                                 <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 px-5 py-4">
                                     <div className="min-w-0">
-                                        <p className="mb-1 text-[9px] font-bold tracking-[0.16em] text-[#d6ac5f] uppercase">
+                                        <p className="mb-1 text-[9px] font-bold tracking-[0.16em] text-[#5b7362] uppercase">
                                             {
                                                 statusLabels[
                                                     selectedMeeting.status
                                                 ]
                                             }
                                         </p>
-                                        <h2 className="truncate text-base font-semibold text-white">
+                                        <h2 className="truncate text-base font-semibold text-slate-100">
                                             {selectedMeeting.title}
                                         </h2>
                                         <p className="mt-1 text-[10px] text-slate-500">
@@ -500,7 +499,7 @@ export default function MeetingRoomPage() {
                                                     void handleContinue()
                                                 }
                                                 disabled={isSubmitting}
-                                                className="border border-[#d6ac5f]/30 px-3 py-2 text-[10px] font-semibold text-[#e4c47f] transition hover:bg-[#d6ac5f]/10 disabled:opacity-50"
+                                                className="border border-[#5b7362]/30 px-3 py-2 text-[10px] font-semibold text-[#5b7362] transition hover:bg-[#edf1ed] disabled:opacity-50"
                                             >
                                                 Lanjutkan 2 putaran
                                             </button>
@@ -526,7 +525,7 @@ export default function MeetingRoomPage() {
                                                     void handleRetry()
                                                 }
                                                 disabled={isSubmitting}
-                                                className="border border-[#d6ac5f]/30 px-3 py-2 text-[10px] font-semibold text-[#e4c47f] transition hover:bg-[#d6ac5f]/10 disabled:opacity-50"
+                                                className="border border-[#5b7362]/30 px-3 py-2 text-[10px] font-semibold text-[#5b7362] transition hover:bg-[#edf1ed] disabled:opacity-50"
                                             >
                                                 {isSubmitting
                                                     ? 'Menjadwalkan...'
@@ -575,10 +574,10 @@ export default function MeetingRoomPage() {
                                                     key={message.id}
                                                     className={`border p-4 transition ${
                                                         isDirector
-                                                            ? 'border-slate-700 bg-[#101c2d]'
+                                                            ? 'border-slate-700 bg-[#edf1ed]'
                                                             : isSummary
-                                                              ? 'border-[#d6ac5f]/25 bg-[#d6ac5f]/[0.045]'
-                                                              : 'border-slate-800 bg-[#08111f]'
+                                                              ? 'border-[#aa8e63]/30 bg-[#f4f0e8]'
+                                                              : 'border-slate-800 bg-white'
                                                     }`}
                                                 >
                                                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -588,14 +587,14 @@ export default function MeetingRoomPage() {
                                                                     isDirector
                                                                         ? 'bg-slate-400'
                                                                         : isSummary
-                                                                          ? 'bg-[#d6ac5f]'
+                                                                          ? 'bg-[#aa8e63]'
                                                                           : 'bg-cyan-400'
                                                                 }`}
                                                             />
                                                             <h3
                                                                 className={`text-xs font-semibold ${
                                                                     isSummary
-                                                                        ? 'text-[#e7ca8c]'
+                                                                        ? 'text-[#7a6340]'
                                                                         : 'text-slate-200'
                                                                 }`}
                                                             >
@@ -615,7 +614,7 @@ export default function MeetingRoomPage() {
                                                         </div>
                                                         {message.status !==
                                                             'completed' && (
-                                                            <span className="text-[9px] font-semibold tracking-[0.08em] text-[#d6ac5f] uppercase">
+                                                            <span className="text-[9px] font-semibold tracking-[0.08em] text-[#5b7362] uppercase">
                                                                 {message.status ===
                                                                 'processing'
                                                                     ? 'Sedang berpikir...'

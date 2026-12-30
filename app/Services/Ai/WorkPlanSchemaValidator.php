@@ -8,6 +8,8 @@ use Illuminate\Validation\ValidationException;
 
 class WorkPlanSchemaValidator
 {
+    public function __construct(private AgentTaskOutputValidator $outputValidator) {}
+
     /**
      * @return array{
      *     objective: string,
@@ -65,15 +67,28 @@ class WorkPlanSchemaValidator
             'tasks.*.depends_on.*' => [
                 'required',
                 'string',
-                'distinct:strict',
             ],
             'expected_outputs' => ['present', 'array', 'list'],
-            'expected_outputs.*' => ['required', 'string'],
+            'expected_outputs.*' => ['required', 'string', 'distinct:strict'],
             'acceptance_criteria' => ['present', 'array', 'list'],
             'acceptance_criteria.*' => ['required', 'string'],
         ], [
             'tasks.*.assigned_role.in' => 'Role penanggung jawab tidak valid.',
         ])->validate();
+
+        if (count($validated['tasks']) !== count($validated['expected_outputs'])) {
+            throw ValidationException::withMessages([
+                'expected_outputs' => ['Setiap task harus memiliki tepat satu expected output dalam urutan yang sama.'],
+            ]);
+        }
+
+        foreach ($validated['expected_outputs'] as $index => $outputPath) {
+            if (! $this->outputValidator->isSafeRelativeArtifactPath($outputPath)) {
+                throw ValidationException::withMessages([
+                    "expected_outputs.{$index}" => ['Expected output harus berupa path relatif yang aman tanpa spasi.'],
+                ]);
+            }
+        }
 
         $tasksById = [];
 
@@ -84,7 +99,18 @@ class WorkPlanSchemaValidator
         $dependencyErrors = [];
 
         foreach ($validated['tasks'] as $taskIndex => $task) {
+            $seenDependencies = [];
+
             foreach ($task['depends_on'] as $dependencyIndex => $dependency) {
+                if (isset($seenDependencies[$dependency])) {
+                    $dependencyErrors["tasks.{$taskIndex}.depends_on.{$dependencyIndex}"][] =
+                        'Dependensi yang sama tidak boleh muncul lebih dari sekali dalam satu task.';
+
+                    continue;
+                }
+
+                $seenDependencies[$dependency] = true;
+
                 if (! array_key_exists($dependency, $tasksById)) {
                     $dependencyErrors["tasks.{$taskIndex}.depends_on.{$dependencyIndex}"][] =
                         'Referensi depends_on tidak ditemukan.';

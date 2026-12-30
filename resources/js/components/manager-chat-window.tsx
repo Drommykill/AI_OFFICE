@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
+import { AGENT_BLUEPRINTS } from '../game/config/office-config';
+import type { AgentRole } from '../game/config/office-config';
 import { useAtlasConversationTitles } from '../hooks/use-atlas-conversation-titles';
 import {
     atlasChatRequest,
@@ -13,10 +15,32 @@ import type {
     AtlasConversation,
     AtlasConversationTitle,
 } from '../lib/atlas-chat-api';
+import { BrandMark } from './brand-mark';
 import { ConfirmDeleteDialog } from './confirm-delete-dialog';
 import { SuccessToast } from './success-toast';
 
+type ChatAgentRole =
+    'atlas' | 'nova' | 'cipher' | 'pixel' | 'ledger' | 'sentinel' | 'grace';
+
+const chatRoleByOfficeRole: Record<AgentRole, ChatAgentRole> = {
+    manager: 'atlas',
+    researcher: 'nova',
+    developer: 'cipher',
+    designer: 'pixel',
+    analyst: 'ledger',
+    qa_tester: 'sentinel',
+    secretary: 'grace',
+};
+
+const chatAgents = AGENT_BLUEPRINTS.map((agent) => ({
+    id: chatRoleByOfficeRole[agent.id],
+    displayName: agent.displayName,
+    roleTitle: agent.roleTitle,
+}));
+
 export function ManagerChatWindow() {
+    const [selectedAgentRole, setSelectedAgentRole] =
+        useState<ChatAgentRole>('atlas');
     const [conversations, setConversations] = useState<AtlasConversation[]>([]);
     const [selectedConversationId, setSelectedConversationId] = useState<
         number | null
@@ -37,6 +61,14 @@ export function ManagerChatWindow() {
     const [connectionStatus, setConnectionStatus] = useState<
         'checking' | 'connected' | 'offline'
     >('checking');
+    const selectedAgent = chatAgents.find(
+        (agent) => agent.id === selectedAgentRole,
+    );
+
+    if (selectedAgent === undefined) {
+        throw new Error('The selected chat agent is not configured.');
+    }
+
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const pendingMessageKey = messages
         .filter(
@@ -85,7 +117,9 @@ export function ManagerChatWindow() {
     useEffect(() => {
         let isMounted = true;
 
-        atlasChatRequest<AtlasConversation[]>('/atlas/conversations')
+        atlasChatRequest<AtlasConversation[]>(
+            `/atlas/conversations?agent_role=${encodeURIComponent(selectedAgentRole)}`,
+        )
             .then((response) => {
                 if (!isMounted) {
                     return;
@@ -114,7 +148,7 @@ export function ManagerChatWindow() {
         return () => {
             isMounted = false;
         };
-    }, []);
+    }, [selectedAgentRole]);
 
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -247,7 +281,7 @@ export function ManagerChatWindow() {
             const response = await atlasChatRequest<AtlasConversation>(
                 '/atlas/conversations',
                 'POST',
-                {},
+                { agent_role: selectedAgentRole },
             );
             const conversation = response.data;
 
@@ -347,19 +381,18 @@ export function ManagerChatWindow() {
     }
 
     return (
-        <section className="relative flex h-[min(76vh,860px)] min-h-[580px] flex-col overflow-hidden rounded-lg border border-slate-700 bg-[#07101a] shadow-xl">
-            <header className="flex items-center justify-between border-b border-white/10 bg-[#07101a]/95 px-4 py-4 backdrop-blur-xl sm:px-6">
+        <section className="relative flex h-[min(76vh,860px)] min-h-[580px] flex-col overflow-hidden rounded-2xl border border-slate-800 bg-white shadow-sm">
+            <header className="flex items-center justify-between border-b border-slate-800 bg-white/95 px-4 py-4 backdrop-blur-xl sm:px-6">
                 <div className="flex items-center gap-3">
-                    <div className="grid h-11 w-11 place-items-center border border-[#d6ac5f]/50 bg-[#d6ac5f]/10 font-serif text-lg font-semibold text-[#d6ac5f]">
-                        AT
-                    </div>
+                    <BrandMark className="h-11 w-11 text-[#5b7362]" />
                     <div>
-                        <p className="text-[9px] font-semibold tracking-[0.2em] text-[#d6ac5f] uppercase">
-                            Manager AI Virtual Office
+                        <p className="text-[9px] font-semibold tracking-[0.2em] text-[#5b7362] uppercase">
+                            {selectedAgent.roleTitle} · AI Virtual Company
                         </p>
-                        <h2 className="mt-0.5 text-base font-semibold text-white sm:text-lg">
-                            Atlas <span className="text-slate-500">/</span>{' '}
-                            Ruang Komunikasi
+                        <h2 className="mt-0.5 text-base font-semibold text-slate-100 sm:text-lg">
+                            Ruang {selectedAgent.displayName}{' '}
+                            <span className="text-slate-500">/</span> Percakapan
+                            langsung
                         </h2>
                     </div>
                 </div>
@@ -371,7 +404,7 @@ export function ManagerChatWindow() {
                                 ? 'text-emerald-300'
                                 : connectionStatus === 'offline'
                                   ? 'text-rose-300'
-                                  : 'text-[#d6ac5f]'
+                                  : 'text-[#5b7362]'
                         }`}
                         role="status"
                     >
@@ -381,11 +414,11 @@ export function ManagerChatWindow() {
                                     ? 'bg-emerald-300'
                                     : connectionStatus === 'offline'
                                       ? 'bg-rose-300'
-                                      : 'animate-pulse bg-[#d6ac5f]'
+                                      : 'animate-pulse bg-[#5b7362]'
                             }`}
                         />
                         {connectionStatus === 'connected'
-                            ? 'API TERHUBUNG'
+                            ? 'SERVER SIAP'
                             : connectionStatus === 'offline'
                               ? 'API TERPUTUS'
                               : 'MENGHUBUNGKAN'}
@@ -395,18 +428,68 @@ export function ManagerChatWindow() {
                         onClick={() => setIsMenuOpen((isOpen) => !isOpen)}
                         aria-expanded={isMenuOpen}
                         aria-controls="manager-chat-menu"
-                        className="border border-white/20 px-3 py-2 text-[10px] font-semibold tracking-[0.14em] text-slate-200 transition-colors hover:border-[#d6ac5f] hover:text-[#d6ac5f]"
+                        className="border border-slate-800 px-3 py-2 text-[10px] font-semibold tracking-[0.14em] text-slate-200 transition-colors hover:border-[#5b7362] hover:text-[#5b7362]"
                     >
                         {isMenuOpen ? 'TUTUP ×' : 'MENU ☰'}
                     </button>
                 </div>
             </header>
 
-            <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-[#0b1526]/70 px-4 py-3 sm:px-6">
+            <nav
+                className="flex gap-1.5 overflow-x-auto border-b border-slate-800 px-3 py-2.5 sm:px-5"
+                aria-label="Pilih AI untuk diajak bicara"
+            >
+                {chatAgents.map((agent) => {
+                    const isSelected = agent.id === selectedAgentRole;
+
+                    return (
+                        <button
+                            key={agent.id}
+                            type="button"
+                            onClick={() => {
+                                if (agent.id === selectedAgentRole) {
+                                    return;
+                                }
+
+                                setSelectedAgentRole(agent.id);
+                                setActiveView('chat');
+                                setDraft('');
+                                setConversations([]);
+                                setSelectedConversationId(null);
+                                setMessages([]);
+                                setIsLoadingConversations(true);
+                                setIsLoadingMessages(false);
+                                setConnectionStatus('checking');
+                                setError(null);
+                                setIsMenuOpen(false);
+                            }}
+                            aria-pressed={isSelected}
+                            className={`inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-2 text-xs transition-colors ${
+                                isSelected
+                                    ? 'bg-[#edf1ed] font-semibold text-[#405748]'
+                                    : 'text-slate-400 hover:bg-slate-50 hover:text-slate-100'
+                            }`}
+                        >
+                            <span
+                                className={`grid h-6 w-6 place-items-center rounded-full text-[10px] font-semibold ${
+                                    isSelected
+                                        ? 'bg-[#405748] text-white'
+                                        : 'bg-slate-900 text-slate-400'
+                                }`}
+                            >
+                                {agent.displayName.slice(0, 1)}
+                            </span>
+                            {agent.displayName}
+                        </button>
+                    );
+                })}
+            </nav>
+
+            <div className="flex items-center justify-between gap-3 border-b border-slate-800 bg-slate-50 px-4 py-3 sm:px-6">
                 <div>
                     <p className="text-[9px] font-semibold tracking-[0.18em] text-slate-500 uppercase">
                         {activeView === 'chat'
-                            ? '01 / RUANG ATLAS'
+                            ? `01 / RUANG ${selectedAgent.displayName.toUpperCase()}`
                             : '02 / ARSIP PERCAKAPAN'}
                     </p>
                     <p className="mt-1 text-[11px] text-slate-400">
@@ -419,7 +502,7 @@ export function ManagerChatWindow() {
                     type="button"
                     onClick={() => void createConversation()}
                     disabled={isCreatingConversation}
-                    className="shrink-0 border border-[#d6ac5f]/50 px-3 py-2 text-[10px] font-semibold tracking-wide text-[#d6ac5f] transition-colors hover:bg-[#d6ac5f] hover:text-[#07101a] disabled:cursor-wait disabled:opacity-50"
+                    className="shrink-0 border border-[#5b7362]/50 px-3 py-2 text-[10px] font-semibold tracking-wide text-[#5b7362] transition-colors hover:bg-[#edf1ed] disabled:cursor-wait disabled:opacity-50"
                 >
                     {isCreatingConversation ? 'MEMBUAT...' : '+ SESI BARU'}
                 </button>
@@ -446,12 +529,12 @@ export function ManagerChatWindow() {
                         </p>
                     ) : conversations.length === 0 ? (
                         <div className="flex h-full min-h-64 flex-col items-center justify-center text-center">
-                            <h3 className="font-serif text-2xl text-white">
+                            <h3 className="text-xl font-semibold text-slate-100">
                                 Belum ada arsip
                             </h3>
                             <p className="mt-2 max-w-sm text-sm leading-6 text-slate-400">
-                                Sesi percakapan bersama Atlas akan tersimpan di
-                                sini.
+                                Sesi bersama {selectedAgent.displayName} akan
+                                tersimpan di sini.
                             </p>
                         </div>
                     ) : (
@@ -470,7 +553,7 @@ export function ManagerChatWindow() {
                                                 '--menu-item-delay': `${Math.min(index, 6) * 55}ms`,
                                             } as CSSProperties
                                         }
-                                        className="atlas-view-enter group relative isolate overflow-hidden border border-white/10 bg-white/[0.03] text-left transition-[transform,border-color,background-color] duration-500 ease-[cubic-bezier(0.7,0,0.2,1)] before:absolute before:inset-0 before:-z-10 before:origin-left before:scale-x-0 before:bg-[#d6ac5f] before:transition-transform before:duration-500 before:ease-[cubic-bezier(0.7,0,0.2,1)] hover:-translate-y-1 hover:border-[#d6ac5f] hover:text-[#07101a] hover:before:scale-x-100"
+                                        className="atlas-view-enter group relative isolate overflow-hidden rounded-xl border border-slate-800 bg-white text-left transition-[transform,border-color,background-color] duration-300 ease-out before:absolute before:inset-0 before:-z-10 before:origin-left before:scale-x-0 before:bg-[#edf1ed] before:transition-transform before:duration-300 before:ease-out hover:-translate-y-0.5 hover:border-[#5b7362] hover:text-[#29322c] hover:before:scale-x-100"
                                     >
                                         <button
                                             type="button"
@@ -481,23 +564,24 @@ export function ManagerChatWindow() {
                                             }
                                             className="w-full p-4 pr-14 text-left"
                                         >
-                                            <span className="text-[9px] font-semibold tracking-[0.16em] text-[#d6ac5f] uppercase transition-colors group-hover:text-[#07101a]/70">
+                                            <span className="text-[9px] font-semibold tracking-[0.16em] text-[#5b7362] uppercase transition-colors group-hover:text-[#29322c]/70">
                                                 {String(index + 1).padStart(
                                                     2,
                                                     '0',
                                                 )}{' '}
-                                                / SESI ATLAS
+                                                / SESI{' '}
+                                                {selectedAgent.displayName.toUpperCase()}
                                             </span>
-                                            <span className="mt-3 block truncate font-serif text-xl text-white transition-colors group-hover:text-[#07101a]">
+                                            <span className="mt-3 block truncate text-lg font-semibold text-slate-100 transition-colors group-hover:text-[#29322c]">
                                                 {getConversationTitleLabel(
                                                     conversation,
                                                 )}
                                             </span>
-                                            <span className="mt-2 block min-h-10 text-xs leading-5 text-slate-400 transition-colors group-hover:text-[#07101a]/75">
+                                            <span className="mt-2 block min-h-10 text-xs leading-5 text-slate-400 transition-colors group-hover:text-[#29322c]/75">
                                                 {lastMessage?.content ??
                                                     'Belum ada pesan di percakapan ini.'}
                                             </span>
-                                            <span className="mt-4 flex items-center justify-between border-t border-white/10 pt-3 text-[9px] font-semibold tracking-[0.12em] text-slate-500 uppercase transition-colors group-hover:border-[#07101a]/20 group-hover:text-[#07101a]/70">
+                                            <span className="mt-4 flex items-center justify-between border-t border-slate-800 pt-3 text-[9px] font-semibold tracking-[0.12em] text-slate-500 uppercase transition-colors group-hover:border-[#29322c]/20 group-hover:text-[#29322c]/70">
                                                 <span>
                                                     {
                                                         conversation.messages
@@ -517,7 +601,7 @@ export function ManagerChatWindow() {
                                                 );
                                             }}
                                             aria-label={`Hapus riwayat ${getConversationTitleLabel(conversation)}`}
-                                            className="absolute top-3 right-3 z-10 grid h-8 w-8 place-items-center border border-rose-300/20 bg-[#07101a]/80 text-rose-200 opacity-100 transition hover:border-rose-200/50 hover:bg-rose-400/15 sm:opacity-0 sm:group-hover:opacity-100"
+                                            className="absolute top-3 right-3 z-10 grid h-8 w-8 place-items-center rounded-full border border-rose-300/20 bg-white/80 text-rose-200 opacity-100 transition hover:border-rose-200/50 hover:bg-rose-400/15 sm:opacity-0 sm:group-hover:opacity-100"
                                         >
                                             ×
                                         </button>
@@ -531,11 +615,11 @@ export function ManagerChatWindow() {
                 <section
                     key="chat"
                     className="atlas-view-enter flex min-h-0 flex-1 flex-col"
-                    aria-label="Percakapan dengan Atlas"
+                    aria-label={`Percakapan dengan ${selectedAgent.displayName}`}
                 >
-                    <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5 sm:px-6">
+                    <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-2.5 sm:px-6">
                         <div className="min-w-0">
-                            <p className="text-[9px] font-semibold tracking-[0.14em] text-[#d6ac5f] uppercase">
+                            <p className="text-[9px] font-semibold tracking-[0.14em] text-[#5b7362] uppercase">
                                 Percakapan aktif
                             </p>
                             <p className="truncate text-xs text-slate-300">
@@ -550,7 +634,7 @@ export function ManagerChatWindow() {
                             type="button"
                             onClick={() => setActiveView('history')}
                             disabled={conversations.length === 0}
-                            className="shrink-0 text-[9px] font-semibold tracking-wide text-slate-400 transition-colors hover:text-[#d6ac5f] disabled:cursor-not-allowed disabled:opacity-40"
+                            className="shrink-0 text-[9px] font-semibold tracking-wide text-slate-400 transition-colors hover:text-[#5b7362] disabled:cursor-not-allowed disabled:opacity-40"
                         >
                             LIHAT ARSIP ↗
                         </button>
@@ -562,20 +646,19 @@ export function ManagerChatWindow() {
                     >
                         {isLoadingConversations || isLoadingMessages ? (
                             <p className="py-10 text-center text-xs text-slate-500">
-                                Membuka ruang Atlas...
+                                Membuka ruang {selectedAgent.displayName}...
                             </p>
                         ) : messages.length === 0 ? (
                             <div className="flex h-full min-h-56 flex-col items-center justify-center text-center">
-                                <span className="grid h-14 w-14 place-items-center border border-[#d6ac5f]/40 bg-[#d6ac5f]/10 font-serif text-xl text-[#d6ac5f]">
-                                    AT
-                                </span>
-                                <h3 className="mt-4 font-serif text-2xl text-white">
+                                <BrandMark className="h-14 w-14 text-[#5b7362]" />
+                                <h3 className="mt-4 text-xl font-semibold text-slate-100">
                                     Mulai percakapan
                                 </h3>
                                 <p className="mt-2 max-w-sm text-sm leading-6 text-slate-400">
-                                    Atlas adalah Manager AI Virtual Office.
-                                    Kirim pertanyaan atau rencana yang ingin
-                                    Anda diskusikan.
+                                    {selectedAgent.displayName} adalah{' '}
+                                    {selectedAgent.roleTitle.toLowerCase()} di
+                                    tim virtual. Kirim pertanyaan atau hal yang
+                                    ingin Anda kerjakan bersama.
                                 </p>
                                 {!selectedConversationId && (
                                     <button
@@ -583,7 +666,7 @@ export function ManagerChatWindow() {
                                         onClick={() =>
                                             void createConversation()
                                         }
-                                        className="mt-5 border border-[#d6ac5f]/50 px-4 py-2 text-[10px] font-semibold tracking-wide text-[#d6ac5f] transition-colors hover:bg-[#d6ac5f] hover:text-[#07101a]"
+                                        className="mt-5 rounded-full border border-[#5b7362]/50 px-4 py-2 text-[10px] font-semibold tracking-wide text-[#5b7362] transition-colors hover:bg-[#edf1ed]"
                                     >
                                         BUAT PERCAKAPAN PERTAMA
                                     </button>
@@ -609,16 +692,16 @@ export function ManagerChatWindow() {
                                     >
                                         <div className="flex max-w-[88%] flex-col sm:max-w-[76%]">
                                             <div
-                                                className={`border px-4 py-3 text-sm leading-6 ${
+                                                className={`rounded-2xl border px-4 py-3 text-sm leading-6 ${
                                                     isDirector
-                                                        ? 'border-[#d6ac5f]/30 bg-[#d6ac5f]/10 text-slate-100'
-                                                        : 'border-slate-700 bg-slate-800/70 text-slate-200'
+                                                        ? 'rounded-br-md border-[#5b7362]/20 bg-[#edf1ed] text-slate-100'
+                                                        : 'rounded-bl-md border-slate-800 bg-slate-50 text-slate-200'
                                                 }`}
                                             >
-                                                <p className="mb-1 text-[9px] font-semibold tracking-[0.14em] text-[#d6ac5f] uppercase">
+                                                <p className="mb-1 text-[9px] font-semibold tracking-[0.14em] text-[#5b7362] uppercase">
                                                     {isDirector
                                                         ? 'Director'
-                                                        : 'Atlas · Manager'}
+                                                        : `${chatAgents.find((agent) => agent.id === message.agent_role)?.displayName ?? selectedAgent.displayName} · AI`}
                                                 </p>
                                                 <p className="whitespace-pre-wrap">
                                                     {message.content}
@@ -627,13 +710,13 @@ export function ManagerChatWindow() {
                                                 message.status ===
                                                     'processing' ? (
                                                     <p
-                                                        className="mt-2 text-xs leading-5 text-[#d6ac5f]"
+                                                        className="mt-2 text-xs leading-5 text-[#5b7362]"
                                                         role="status"
                                                     >
                                                         {message.status ===
                                                         'pending'
-                                                            ? 'Menunggu worker antrean. Model lokal mungkin memerlukan waktu.'
-                                                            : 'Atlas sedang menyusun jawaban. Mohon tunggu.'}
+                                                            ? `Pesan diterima. ${selectedAgent.displayName} segera membalas.`
+                                                            : `${selectedAgent.displayName} sedang menyusun balasan.`}
                                                     </p>
                                                 ) : message.status ===
                                                   'failed' ? (
@@ -661,13 +744,20 @@ export function ManagerChatWindow() {
                                 );
                             })
                         )}
-                        {isSending && (
+                        {pendingMessageKey !== '' && (
                             <p
-                                className="mr-auto max-w-[88%] border border-[#d6ac5f]/20 bg-[#d6ac5f]/[0.06] px-4 py-3 text-xs leading-5 text-slate-300"
+                                className="mr-auto flex max-w-[88%] items-center gap-3 rounded-2xl rounded-bl-md border border-slate-800 bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-400"
                                 role="status"
                             >
-                                Atlas sedang menyusun jawaban. Model lokal
-                                mungkin memerlukan waktu; mohon tunggu.
+                                <span
+                                    className="flex items-center gap-1"
+                                    aria-hidden="true"
+                                >
+                                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#5b7362]" />
+                                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#5b7362]/70 [animation-delay:120ms]" />
+                                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#5b7362]/40 [animation-delay:240ms]" />
+                                </span>
+                                {selectedAgent.displayName} sedang mengetik
                             </p>
                         )}
                         <div ref={messagesEndRef} />
@@ -675,10 +765,10 @@ export function ManagerChatWindow() {
 
                     <form
                         onSubmit={(event) => void handleSubmit(event)}
-                        className="border-t border-white/10 bg-[#0b1526]/80 p-3 sm:p-4"
+                        className="border-t border-slate-800 bg-slate-50 p-3 sm:p-4"
                     >
                         <label htmlFor="manager-message" className="sr-only">
-                            Pesan untuk Atlas
+                            Pesan untuk {selectedAgent.displayName}
                         </label>
                         <div className="flex items-end gap-2">
                             <textarea
@@ -698,9 +788,9 @@ export function ManagerChatWindow() {
                                 }}
                                 maxLength={4000}
                                 rows={2}
-                                placeholder="Tulis pesan untuk Atlas..."
+                                placeholder={`Tulis pesan untuk ${selectedAgent.displayName}...`}
                                 disabled={!selectedConversationId || isSending}
-                                className="max-h-32 min-h-12 flex-1 resize-y border border-slate-700 bg-slate-950/60 px-3 py-3 text-sm text-slate-100 outline-none placeholder:text-slate-600 focus:border-[#d6ac5f]/70 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="max-h-32 min-h-12 flex-1 resize-y border border-slate-700 bg-slate-950/60 px-3 py-3 text-sm text-slate-100 outline-none placeholder:text-slate-600 focus:border-[#5b7362]/70 disabled:cursor-not-allowed disabled:opacity-50"
                             />
                             <button
                                 type="submit"
@@ -709,7 +799,7 @@ export function ManagerChatWindow() {
                                     !draft.trim() ||
                                     isSending
                                 }
-                                className="h-12 shrink-0 bg-[#d6ac5f] px-4 text-[10px] font-semibold tracking-wide text-[#07101a] transition-colors hover:bg-[#e2bd73] disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
+                                className="h-12 shrink-0 bg-[#5b7362] px-4 text-[10px] font-semibold tracking-wide text-white transition-colors hover:bg-[#4a6251] disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
                             >
                                 {isSending ? 'MENUNGGU...' : 'KIRIM ↗'}
                             </button>
@@ -733,18 +823,18 @@ export function ManagerChatWindow() {
                 className={`atlas-menu-overlay ${isMenuOpen ? 'is-open' : ''}`}
             >
                 <div className="mx-auto w-full max-w-2xl">
-                    <p className="mb-3 text-[9px] font-semibold tracking-[0.2em] text-[#d6ac5f] uppercase">
-                        Atlas · Manager AI Virtual Office
+                    <p className="mb-3 text-[9px] font-semibold tracking-[0.2em] text-[#5b7362] uppercase">
+                        {selectedAgent.displayName} · {selectedAgent.roleTitle}
                     </p>
-                    <h3 className="mb-7 font-serif text-3xl text-white sm:text-4xl">
+                    <h3 className="mb-7 text-3xl font-semibold text-slate-100 sm:text-4xl">
                         Pilih ruang kerja
                     </h3>
                     {[
                         {
                             id: 'chat' as const,
                             number: '01',
-                            title: 'Ruang Atlas',
-                            detail: 'Lanjutkan percakapan dengan Manager AI.',
+                            title: `Ruang ${selectedAgent.displayName}`,
+                            detail: `Lanjutkan percakapan dengan ${selectedAgent.roleTitle}.`,
                         },
                         {
                             id: 'history' as const,
@@ -768,24 +858,24 @@ export function ManagerChatWindow() {
                                     '--menu-item-delay': `${300 + index * 70}ms`,
                                 } as CSSProperties
                             }
-                            className="atlas-menu-item group relative isolate grid w-full grid-cols-[44px_1fr_auto] items-baseline gap-2 border-b border-white/10 px-3 py-4 text-left text-white hover:pl-6 hover:text-[#07101a] sm:py-5"
+                            className="atlas-menu-item group relative isolate grid w-full grid-cols-[44px_1fr_auto] items-baseline gap-2 border-b border-slate-800 px-3 py-4 text-left text-slate-100 hover:pl-6 hover:text-[#29322c] sm:py-5"
                         >
                             <span
                                 aria-hidden="true"
-                                className="absolute inset-0 -z-10 origin-left scale-x-0 bg-[#d6ac5f] transition-transform duration-500 ease-[cubic-bezier(0.7,0,0.2,1)] group-hover:scale-x-100"
+                                className="absolute inset-0 -z-10 origin-left scale-x-0 bg-[#5b7362] transition-transform duration-500 ease-[cubic-bezier(0.7,0,0.2,1)] group-hover:scale-x-100"
                             />
                             <span className="font-mono text-xs opacity-60">
                                 {item.number}
                             </span>
                             <span>
-                                <span className="block font-serif text-2xl sm:text-3xl">
+                                <span className="block text-xl font-semibold sm:text-2xl">
                                     {item.title}
                                 </span>
                                 <span className="mt-1 block text-xs text-current/65">
                                     {item.detail}
                                 </span>
                             </span>
-                            <span className="text-lg text-[#d6ac5f] transition-transform group-hover:translate-x-1 group-hover:text-[#07101a]">
+                            <span className="text-lg text-[#5b7362] transition-transform group-hover:translate-x-1 group-hover:text-[#29322c]">
                                 ↗
                             </span>
                         </button>

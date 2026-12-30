@@ -1,3 +1,5 @@
+import { AgentPixelAvatar } from './agent-pixel-avatar';
+
 export interface AgentProfile {
     id: string;
     name: string;
@@ -27,12 +29,6 @@ export function AgentProfileCard({
     selected,
     onViewDetails,
 }: AgentProfileCardProps) {
-    const initials = agent.name
-        .split(' ')
-        .map((part) => part[0])
-        .join('')
-        .slice(0, 2);
-
     return (
         <article
             className={
@@ -43,9 +39,10 @@ export function AgentProfileCard({
         >
             <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-3">
-                    <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-cyan-400/20 bg-cyan-400/[0.08] text-sm font-semibold text-cyan-300">
-                        {initials}
-                    </div>
+                    <AgentPixelAvatar
+                        role={agent.officeRole}
+                        className="h-11 w-11 rounded-lg border border-cyan-400/20 bg-cyan-400/[0.08] p-1"
+                    />
                     <div className="min-w-0">
                         <h2 className="truncate text-sm font-semibold text-slate-100">
                             {agent.name}

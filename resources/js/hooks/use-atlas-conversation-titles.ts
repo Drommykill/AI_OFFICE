@@ -98,7 +98,9 @@ export function useAtlasConversationTitles({
             if (
                 titles.some(
                     ({ title_status }) =>
-                        title_status === 'pending' || title_status === 'idle',
+                        title_status === 'pending' ||
+                        title_status === 'processing' ||
+                        title_status === 'idle',
                 )
             ) {
                 timer = setTimeout(() => void refreshTitles(), 2500);

@@ -46,22 +46,25 @@ export class OfficeAgent {
 
         this.sprite = scene.add
             .image(x, y, `agent_${blueprint.id}_0`)
-            .setOrigin(0.5, 0.65);
+            .setOrigin(0.5, 0.85)
+            .setDepth(10);
 
         this.label = scene.add
-            .text(x, y + 11, blueprint.roleTitle, {
+            .text(x, y - 27, blueprint.displayName, {
                 fontFamily: 'monospace',
-                fontSize: '7px',
-                color: '#f2e8cf',
-                backgroundColor: '#2e3047',
-                padding: { x: 2, y: 1 },
+                fontSize: '8px',
+                fontStyle: 'bold',
+                color: '#f8f6ee',
+                backgroundColor: '#243a40',
+                padding: { x: 4, y: 2 },
             })
-            .setOrigin(0.5, 0);
+            .setOrigin(0.5, 1)
+            .setDepth(11);
     }
 
     public setPosition(x: number, y: number): void {
         this.sprite.setPosition(x, y);
-        this.label.setPosition(x, y + 11);
+        this.label.setPosition(x, y - 27);
     }
 
     public setGridPosition(position: GridPosition, grid: OfficeGrid): void {

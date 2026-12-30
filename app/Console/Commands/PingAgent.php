@@ -16,7 +16,13 @@ class PingAgent extends Command
 {
     public function handle(AgentRegistry $agentRegistry, AiProviderInterface $aiProvider): int
     {
-        $agentKey = (string) $this->argument('agent');
+        $agentKey = $this->argument('agent');
+
+        if (! is_string($agentKey)) {
+            $this->error('The agent argument must be a string.');
+
+            return self::INVALID;
+        }
 
         try {
             $agent = $agentRegistry->get($agentKey);

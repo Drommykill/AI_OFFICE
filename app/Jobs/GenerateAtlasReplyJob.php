@@ -6,11 +6,14 @@ use App\Contracts\AiProviderInterface;
 use App\Exceptions\AiProviderException;
 use App\Models\Message;
 use App\Services\Ai\AgentRegistry;
+use App\Services\Ai\AgentResponseSanitizer;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Throwable;
 
 class GenerateAtlasReplyJob implements ShouldQueue
@@ -31,23 +34,71 @@ class GenerateAtlasReplyJob implements ShouldQueue
             return;
         }
 
-        $message = Message::query()->with('conversation')->find($this->messageId);
+        $message = $this->workspaceMessages()
+            ->with('conversation')
+            ->find($this->messageId);
 
         if ($message === null) {
             return;
         }
 
+        $conversation = $message->conversation;
+
+        if ($conversation === null) {
+            return;
+        }
+
+        $agentRole = $conversation->agent_role;
+        $agent = $agentRegistry->get($agentRole);
+        $history = $conversation->messages()
+            ->where('id', '<', $message->getKey())
+            ->where('status', 'completed')
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get(['sender_type', 'agent_role', 'content'])
+            ->reverse();
+        $historyLines = $history->map(
+            static function (Message $previousMessage) use ($agentRegistry, $agentRole): string {
+                $speaker = $previousMessage->sender_type === 'director'
+                    ? 'Director'
+                    : $agentRegistry->get($previousMessage->agent_role ?? $agentRole)['name'];
+                $content = $previousMessage->sender_type === 'agent'
+                    ? AgentResponseSanitizer::sanitize($previousMessage->content)
+                    : $previousMessage->content;
+
+                return $speaker.': '.Str::limit(Str::squish($content), 600, '…');
+            },
+        );
+        $prompt = $historyLines->isEmpty()
+            ? $message->content
+            : "Konteks percakapan sebelumnya:\n"
+                .$historyLines->implode("\n")
+                ."\n\nBalas pesan terbaru dari Director:\n"
+                .$message->content;
+
         try {
+            $systemPrompt = $agent['system_prompt']
+                ."\nUntuk chat biasa, jawab langsung dan ringkas dalam Bahasa Indonesia. "
+                .'Dahulukan jawaban inti; jangan mengulang pertanyaan atau menampilkan penalaran internal.';
             $reply = $aiProvider->generate(
-                $message->content,
-                $agentRegistry->generateOptions('atlas'),
+                $prompt,
+                $agentRegistry->generateOptions(
+                    $agentRole,
+                    systemPrompt: $systemPrompt,
+                    overrides: [
+                        'options' => ['num_predict' => 384],
+                        'timeout' => 60,
+                        'retry_times' => 0,
+                    ],
+                ),
             );
         } catch (AiProviderException $exception) {
             $this->markFailed($exception->errorType, $exception->publicMessage());
 
-            Log::warning('Atlas chat job failed to generate a reply.', [
+            Log::warning('AI agent chat job failed to generate a reply.', [
                 'provider' => config('ai.default', 'ollama'),
-                'model' => $exception->model ?? config('ai.ollama.models.atlas'),
+                'agent' => $agentRole,
+                'model' => $exception->model ?? $agent['model'],
                 'error_type' => $exception->errorType,
                 'conversation_id' => $message->conversation_id,
                 'message_id' => $message->getKey(),
@@ -57,12 +108,13 @@ class GenerateAtlasReplyJob implements ShouldQueue
         } catch (Throwable $exception) {
             $this->markFailed(
                 AiProviderException::PROVIDER_ERROR,
-                'Atlas gagal memproses pesan. Silakan periksa log aplikasi.',
+                'Agen AI gagal memproses pesan. Silakan periksa log aplikasi.',
             );
 
-            Log::error('Atlas chat job encountered an unexpected failure.', [
+            Log::error('AI agent chat job encountered an unexpected failure.', [
                 'provider' => config('ai.default', 'ollama'),
-                'model' => config('ai.ollama.models.atlas'),
+                'agent' => $agentRole,
+                'model' => $agent['model'],
                 'error_type' => AiProviderException::PROVIDER_ERROR,
                 'exception_class' => $exception::class,
                 'conversation_id' => $message->conversation_id,
@@ -72,8 +124,8 @@ class GenerateAtlasReplyJob implements ShouldQueue
             return;
         }
 
-        DB::transaction(function () use ($reply): void {
-            $message = Message::query()
+        DB::transaction(function () use ($reply, $agentRole): void {
+            $message = $this->workspaceMessages()
                 ->lockForUpdate()
                 ->find($this->messageId);
 
@@ -84,7 +136,7 @@ class GenerateAtlasReplyJob implements ShouldQueue
             if (! $message->reply()->exists()) {
                 $message->conversation->messages()->create([
                     'sender_type' => 'agent',
-                    'agent_role' => 'atlas',
+                    'agent_role' => $agentRole,
                     'role' => 'assistant',
                     'content' => $reply['content'],
                     'metadata' => ['model' => $reply['model']],
@@ -93,11 +145,21 @@ class GenerateAtlasReplyJob implements ShouldQueue
                 ]);
             }
 
+            $generationSeconds = $message->processing_at === null
+                ? null
+                : max(0, now()->getTimestamp() - $message->processing_at->getTimestamp());
+            $metadata = $message->metadata ?? [];
+
+            if ($generationSeconds !== null) {
+                $metadata['generation_seconds'] = $generationSeconds;
+            }
+
             $message->update([
                 'status' => 'completed',
                 'error_type' => null,
                 'error_message' => null,
                 'processing_at' => null,
+                'metadata' => $metadata,
             ]);
         });
     }
@@ -106,14 +168,18 @@ class GenerateAtlasReplyJob implements ShouldQueue
     {
         $this->markFailed(
             AiProviderException::TIMEOUT,
-            'Balasan Atlas melewati batas waktu atau percobaan ulang telah habis.',
+            'Balasan agen AI melewati batas waktu atau percobaan ulang telah habis.',
         );
 
-        $message = Message::query()->find($this->messageId);
+        $message = $this->workspaceMessages()
+            ->with('conversation')
+            ->find($this->messageId);
+        $agentRole = $message?->conversation->agent_role ?? 'atlas';
 
-        Log::error('Atlas chat queue job exhausted its attempts.', [
+        Log::error('AI agent chat queue job exhausted its attempts.', [
             'provider' => config('ai.default', 'ollama'),
-            'model' => config('ai.ollama.models.atlas'),
+            'agent' => $agentRole,
+            'model' => config("agents.{$agentRole}.model"),
             'error_type' => AiProviderException::TIMEOUT,
             'exception_class' => $exception === null ? null : $exception::class,
             'conversation_id' => $message?->conversation_id,
@@ -129,7 +195,7 @@ class GenerateAtlasReplyJob implements ShouldQueue
         );
 
         return DB::transaction(function () use ($retryAfter): bool {
-            $message = Message::query()
+            $message = $this->workspaceMessages()
                 ->lockForUpdate()
                 ->find($this->messageId);
 
@@ -160,7 +226,7 @@ class GenerateAtlasReplyJob implements ShouldQueue
 
     private function markFailed(string $errorType, string $errorMessage): void
     {
-        Message::query()
+        $this->workspaceMessages()
             ->whereKey($this->messageId)
             ->whereIn('status', ['pending', 'processing'])
             ->update([
@@ -169,5 +235,13 @@ class GenerateAtlasReplyJob implements ShouldQueue
                 'error_message' => $errorMessage,
                 'processing_at' => null,
             ]);
+    }
+
+    /**
+     * @return Builder<Message>
+     */
+    private function workspaceMessages(): Builder
+    {
+        return Message::query()->whereHas('conversation.workspace');
     }
 }

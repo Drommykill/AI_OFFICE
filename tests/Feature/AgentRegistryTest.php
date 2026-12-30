@@ -2,7 +2,6 @@
 
 use App\Contracts\AiProviderInterface;
 use App\Jobs\GenerateAtlasReplyJob;
-use App\Models\Conversation;
 use App\Services\Ai\AgentRegistry;
 use App\Services\Ai\FakeAiProvider;
 
@@ -12,9 +11,18 @@ it('provides seven distinct configured agents with office role mappings', functi
     expect(array_keys($agents))->toBe(AgentRegistry::keys())
         ->and(array_unique(array_column($agents, 'system_prompt')))->toHaveCount(7);
 
+    expect(array_map(static fn (array $agent): string => $agent['model'], $agents))->toBe([
+        'atlas' => 'qwen3:4b',
+        'nova' => 'qwen3:1.7b',
+        'cipher' => 'qwen3:4b',
+        'pixel' => 'gemma3:4b',
+        'ledger' => 'phi4-mini',
+        'sentinel' => 'qwen2.5-coder:1.5b',
+        'grace' => 'gemma3:1b',
+    ]);
+
     foreach ($agents as $agent) {
-        expect($agent['model'])->toBe('qwen3:4b')
-            ->and($agent['enabled'])->toBeTrue()
+        expect($agent['enabled'])->toBeTrue()
             ->and($agent['tools'])->toBe([])
             ->and($agent['permissions'])->toBe([])
             ->and($agent['system_prompt'])->not->toBeEmpty();
@@ -74,7 +82,7 @@ it('uses the Atlas registry prompt and configured model when generating a chat r
         }
     };
 
-    $conversation = Conversation::query()->create();
+    $conversation = createWorkspaceConversation();
     $message = $conversation->messages()->create([
         'sender_type' => 'director',
         'agent_role' => 'atlas',
@@ -90,7 +98,8 @@ it('uses the Atlas registry prompt and configured model when generating a chat r
 
     $agent = app(AgentRegistry::class)->get('atlas');
 
-    expect($provider->lastOptions['system'])->toBe($agent['system_prompt'])
+    expect($provider->lastOptions['system'])->toStartWith($agent['system_prompt'])
+        ->and($provider->lastOptions['system'])->toContain('Dahulukan jawaban inti')
         ->and($provider->lastOptions['model'])->toBe($agent['model'])
         ->and($message->refresh()->status)->toBe('completed')
         ->and($message->reply()->firstOrFail()->metadata['model'])->toBe('qwen3:4b');
@@ -116,9 +125,9 @@ it('pings an agent through the configured fake provider and prints the response 
     $this->artisan('agents:ping', ['agent' => 'nova'])
         ->assertSuccessful()
         ->expectsOutputToContain('Fake response: Perkenalkan dirimu sebagai Nova')
-        ->expectsOutputToContain('Model: qwen3:4b')
+        ->expectsOutputToContain('Model: qwen3:1.7b')
         ->expectsOutputToContain('Durasi:');
 
-    expect($provider->lastOptions['model'])->toBe('qwen3:4b')
+    expect($provider->lastOptions['model'])->toBe('qwen3:1.7b')
         ->and($provider->lastOptions['system'])->toBe(app(AgentRegistry::class)->get('nova')['system_prompt']);
 });

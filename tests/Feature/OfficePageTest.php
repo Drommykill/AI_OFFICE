@@ -23,6 +23,14 @@ it('renders the director dashboard page', function () {
         );
 });
 
+it('renders the AI worker monitoring page', function () {
+    $this->get('/ai-monitor')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('ai-monitor')
+        );
+});
+
 it('renders the ai employees page', function () {
     $this->get('/employees')
         ->assertOk()

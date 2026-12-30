@@ -9,6 +9,7 @@ use App\Models\MeetingMessage;
 use App\Services\Ai\AgentRegistry;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -34,7 +35,7 @@ class RunMeetingTurnJob implements ShouldQueue
             return;
         }
 
-        $message = MeetingMessage::query()
+        $message = $this->workspaceMessages()
             ->with('meeting')
             ->whereKey($this->meetingMessageId)
             ->first();
@@ -68,6 +69,11 @@ class RunMeetingTurnJob implements ShouldQueue
                 $agentRegistry->generateOptions(
                     $agentKey,
                     $this->buildSystemPrompt($agent['system_prompt'], $message),
+                    overrides: [
+                        'options' => ['num_predict' => 384],
+                        'timeout' => 60,
+                        'retry_times' => 0,
+                    ],
                 ),
             );
 
@@ -124,7 +130,7 @@ class RunMeetingTurnJob implements ShouldQueue
             'Giliran rapat melewati batas waktu atau seluruh percobaan queue telah habis.',
         );
 
-        $message = MeetingMessage::query()->find($this->meetingMessageId);
+        $message = $this->workspaceMessages()->find($this->meetingMessageId);
 
         Log::error('AI meeting queue job exhausted its attempts.', [
             'provider' => config('ai.default', 'ollama'),
@@ -147,7 +153,7 @@ class RunMeetingTurnJob implements ShouldQueue
         );
 
         return DB::transaction(function () use ($retryAfter): bool {
-            $message = MeetingMessage::query()
+            $message = $this->workspaceMessages()
                 ->lockForUpdate()
                 ->whereKey($this->meetingMessageId)
                 ->first();
@@ -157,6 +163,7 @@ class RunMeetingTurnJob implements ShouldQueue
             }
 
             $meeting = Meeting::query()
+                ->whereHas('workspace')
                 ->lockForUpdate()
                 ->whereKey($message->meeting_id)
                 ->first();
@@ -195,10 +202,11 @@ class RunMeetingTurnJob implements ShouldQueue
     ): void {
         DB::transaction(function () use ($message, $reply): void {
             $meeting = Meeting::query()
+                ->whereHas('workspace')
                 ->lockForUpdate()
                 ->whereKey($message->meeting_id)
                 ->first();
-            $currentMessage = MeetingMessage::query()
+            $currentMessage = $this->workspaceMessages()
                 ->lockForUpdate()
                 ->whereKey($message->getKey())
                 ->first();
@@ -329,7 +337,7 @@ class RunMeetingTurnJob implements ShouldQueue
         ?string $model = null,
     ): void {
         DB::transaction(function () use ($errorType, $errorMessage, $model): void {
-            $message = MeetingMessage::query()
+            $message = $this->workspaceMessages()
                 ->lockForUpdate()
                 ->whereKey($this->meetingMessageId)
                 ->first();
@@ -347,6 +355,7 @@ class RunMeetingTurnJob implements ShouldQueue
             ]);
 
             $meeting = Meeting::query()
+                ->whereHas('workspace')
                 ->lockForUpdate()
                 ->whereKey($message->meeting_id)
                 ->first();
@@ -390,5 +399,13 @@ class RunMeetingTurnJob implements ShouldQueue
             'error_message' => $errorMessage,
             'processing_at' => null,
         ]);
+    }
+
+    /**
+     * @return Builder<MeetingMessage>
+     */
+    private function workspaceMessages(): Builder
+    {
+        return MeetingMessage::query()->whereHas('meeting.workspace');
     }
 }

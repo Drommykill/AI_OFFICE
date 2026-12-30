@@ -46,59 +46,125 @@ function drawAgentSprite(
     frameIndex: 0 | 1,
 ): void {
     const bobY = frameIndex === 1 ? -1 : 0;
+    const role = blueprint.id;
     const accent = toHexColor(fromHexColor(blueprint.accentHex));
-    const shirt =
-        blueprint.id === 'manager' ? toHexColor(OFFICE_PALETTE.wall) : accent;
+    const jacket =
+        role === 'manager' || role === 'analyst'
+            ? '#344a55'
+            : role === 'developer'
+              ? '#365a4d'
+              : accent;
+    const skin =
+        role === 'researcher' || role === 'secretary'
+            ? '#c98969'
+            : role === 'designer' || role === 'qa_tester'
+              ? '#e5ad87'
+              : '#d59a75';
+    const hair =
+        role === 'designer'
+            ? '#382638'
+            : role === 'secretary'
+              ? '#4b3028'
+              : role === 'researcher'
+                ? '#402e2c'
+                : '#292b35';
 
-    ctx.fillStyle = 'rgba(20, 22, 34, 0.35)';
-    ctx.fillRect(4, 14, 8, 2);
+    ctx.fillStyle = 'rgba(20, 29, 34, 0.3)';
+    ctx.beginPath();
+    ctx.ellipse(16, 37, 12, 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
 
-    ctx.fillStyle = '#25293a';
-    ctx.fillRect(5, 11 + bobY, 2, 3);
-    ctx.fillRect(9, 11 + bobY, 2, 3);
+    ctx.fillStyle = '#24323a';
+    ctx.fillRect(9, 31 + bobY, 5, 5);
+    ctx.fillRect(18, 31 + bobY, 5, 5);
+    ctx.fillStyle = '#e8d8c2';
+    ctx.fillRect(8, 35 + bobY, 7, 2);
+    ctx.fillRect(17, 35 + bobY, 7, 2);
 
-    ctx.fillStyle = shirt;
-    ctx.fillRect(4, 7 + bobY, 8, 5);
+    ctx.fillStyle = '#263841';
+    ctx.fillRect(7, 18 + bobY, 18, 14);
+    ctx.fillStyle = jacket;
+    ctx.fillRect(8, 19 + bobY, 16, 11);
+    ctx.fillRect(5, 21 + bobY, 4, 8);
+    ctx.fillRect(23, 21 + bobY, 4, 8);
+    ctx.fillStyle = '#f1d8bd';
+    ctx.fillRect(13, 18 + bobY, 6, 3);
+    ctx.fillStyle = role === 'manager' || role === 'analyst' ? '#f4c95d' : '#f2e8cf';
+    ctx.fillRect(15, 21 + bobY, 2, 7);
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(9, 20 + bobY, 2, 8);
 
-    if (blueprint.id === 'developer') {
-        ctx.fillStyle = '#33413c';
-        ctx.fillRect(3, 6 + bobY, 10, 2);
+    ctx.fillStyle = skin;
+    ctx.fillRect(10, 5 + bobY, 12, 12);
+    ctx.fillRect(8, 9 + bobY, 2, 4);
+    ctx.fillRect(22, 9 + bobY, 2, 4);
+    ctx.fillStyle = '#f0b89a';
+    ctx.fillRect(11, 13 + bobY, 3, 2);
+    ctx.fillRect(19, 13 + bobY, 3, 2);
+
+    ctx.fillStyle = hair;
+    ctx.fillRect(9, 3 + bobY, 14, 5);
+    ctx.fillRect(8, 5 + bobY, 3, 6);
+    ctx.fillRect(21, 5 + bobY, 3, 5);
+
+    if (role === 'designer') {
+        ctx.fillRect(11, 6 + bobY, 7, 4);
+        ctx.fillRect(19, 4 + bobY, 4, 7);
+        ctx.fillStyle = '#e9c66c';
+        ctx.fillRect(23, 11 + bobY, 2, 2);
     }
 
-    ctx.fillStyle = accent;
-
-    if (blueprint.id === 'manager' || blueprint.id === 'qa_tester') {
-        ctx.fillRect(10, 8 + bobY, 2, 2);
-    } else {
-        ctx.fillRect(7, 8 + bobY, 2, 3);
+    if (role === 'secretary') {
+        ctx.fillRect(12, 1 + bobY, 9, 3);
+        ctx.fillStyle = '#e9c66c';
+        ctx.fillRect(19, 2 + bobY, 3, 3);
     }
 
-    ctx.fillStyle = '#f1c7a6';
-    ctx.fillRect(5, 2 + bobY, 6, 5);
-
-    ctx.fillStyle = '#1b1d29';
-    ctx.fillRect(6, 4 + bobY, 1, 1);
-    ctx.fillRect(9, 4 + bobY, 1, 1);
-
-    ctx.fillStyle = '#3b2820';
-    ctx.fillRect(4, 1 + bobY, 8, 2);
-    ctx.fillRect(4, 2 + bobY, 1, 3);
-    ctx.fillRect(11, 2 + bobY, 1, 3);
-
-    if (blueprint.id === 'researcher') {
-        ctx.fillStyle = '#283748';
-        ctx.fillRect(5, 4 + bobY, 3, 1);
-        ctx.fillRect(9, 4 + bobY, 3, 1);
+    if (role === 'developer') {
+        ctx.fillStyle = '#3e5e56';
+        ctx.fillRect(8, 3 + bobY, 16, 3);
+        ctx.fillRect(7, 6 + bobY, 3, 4);
+        ctx.fillRect(22, 6 + bobY, 3, 4);
     }
 
-    if (blueprint.id === 'designer') {
+    ctx.fillStyle = '#26323a';
+    ctx.fillRect(12, 9 + bobY, 2, 2);
+    ctx.fillRect(19, 9 + bobY, 2, 2);
+    ctx.fillStyle = '#754b46';
+    ctx.fillRect(15, 13 + bobY, 3, 1);
+
+    if (role === 'researcher' || role === 'analyst' || role === 'qa_tester') {
+        ctx.strokeStyle = '#354552';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(10, 8 + bobY, 5, 4);
+        ctx.strokeRect(18, 8 + bobY, 5, 4);
+        ctx.beginPath();
+        ctx.moveTo(15, 10 + bobY);
+        ctx.lineTo(18, 10 + bobY);
+        ctx.stroke();
+    }
+
+    if (role === 'researcher') {
         ctx.fillStyle = '#f2e8cf';
-        ctx.fillRect(5, 3 + bobY, 2, 1);
-    }
-
-    if (blueprint.id === 'secretary') {
+        ctx.fillRect(19, 24 + bobY, 3, 4);
+    } else if (role === 'designer') {
         ctx.fillStyle = '#f2e8cf';
-        ctx.fillRect(4, 6 + bobY, 2, 3);
+        ctx.fillRect(10, 24 + bobY, 4, 3);
+        ctx.fillStyle = '#5aa9e6';
+        ctx.fillRect(11, 25 + bobY, 2, 1);
+    } else if (role === 'qa_tester') {
+        ctx.fillStyle = '#f2e8cf';
+        ctx.fillRect(19, 23 + bobY, 4, 4);
+        ctx.fillStyle = '#4f8a5b';
+        ctx.fillRect(20, 24 + bobY, 2, 1);
+    } else if (role === 'secretary') {
+        ctx.fillStyle = '#f2e8cf';
+        ctx.fillRect(10, 24 + bobY, 4, 4);
+        ctx.fillStyle = '#9b5de5';
+        ctx.fillRect(11, 25 + bobY, 2, 2);
+    } else if (role === 'developer') {
+        ctx.fillStyle = '#f4c95d';
+        ctx.fillRect(19, 22 + bobY, 3, 3);
     }
 }
 
@@ -278,15 +344,15 @@ export function generateOfficeTextures(scene: Phaser.Scene): void {
         createCanvasTexture(
             scene,
             `agent_${blueprint.id}_0`,
-            TILE_SIZE,
-            TILE_SIZE,
+            TILE_SIZE * 2,
+            TILE_SIZE * 2.5,
             (ctx) => drawAgentSprite(ctx, blueprint, 0),
         );
         createCanvasTexture(
             scene,
             `agent_${blueprint.id}_1`,
-            TILE_SIZE,
-            TILE_SIZE,
+            TILE_SIZE * 2,
+            TILE_SIZE * 2.5,
             (ctx) => drawAgentSprite(ctx, blueprint, 1),
         );
     }

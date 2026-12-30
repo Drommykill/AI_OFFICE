@@ -29,9 +29,17 @@ class OllamaProvider implements AiProviderInterface
             }
         }
 
+        if (\array_key_exists('options', $options)) {
+            if (! \is_array($options['options'])) {
+                throw new AiProviderException('The Ollama generation options must be an array.');
+            }
+
+            $payload['options'] = $options['options'];
+        }
+
         $baseUrl = rtrim((string) config('ai.ollama.base_url'), '/');
-        $timeout = max(1, (int) config('ai.ollama.timeout', 120));
-        $retryTimes = min(3, max(0, (int) config('ai.ollama.retry_times', 1)));
+        $timeout = max(1, (int) ($options['timeout'] ?? config('ai.ollama.timeout', 120)));
+        $retryTimes = min(3, max(0, (int) ($options['retry_times'] ?? config('ai.ollama.retry_times', 1))));
         $retrySleepMs = min(5000, max(0, (int) config('ai.ollama.retry_sleep_ms', 250)));
 
         for ($attempt = 0; ; $attempt++) {
@@ -88,10 +96,11 @@ class OllamaProvider implements AiProviderInterface
 
             $raw = $response->json();
 
-            if (! \is_array($raw)
-                || ! \array_key_exists('response', $raw)
-                || ! \is_string($raw['response'])
-                || trim($raw['response']) === '') {
+            $content = is_array($raw) && is_string($raw['response'] ?? null)
+                ? AgentResponseSanitizer::sanitize($raw['response'])
+                : '';
+
+            if (! \is_array($raw) || $content === '') {
                 throw new AiProviderException(
                     'Ollama returned an invalid response: the response field must be a non-empty string.',
                     errorType: AiProviderException::INVALID_RESPONSE,
@@ -100,7 +109,7 @@ class OllamaProvider implements AiProviderInterface
             }
 
             return [
-                'content' => $raw['response'],
+                'content' => $content,
                 'model' => \is_string($raw['model'] ?? null) && trim($raw['model']) !== ''
                     ? $raw['model']
                     : $model,

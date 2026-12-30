@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { useAtlasConversationTitles } from '../hooks/use-atlas-conversation-titles';
 import {
     atlasChatRequest,
+    AtlasChatRequestError,
     conversationNeedsAiTitle,
     getAtlasChatErrorMessage,
     getAtlasChatErrorTypeMessage,
@@ -14,6 +15,7 @@ import type {
     AtlasConversation,
     AtlasConversationTitle,
 } from '../lib/atlas-chat-api';
+import { BrandMark } from './brand-mark';
 import { ConfirmDeleteDialog } from './confirm-delete-dialog';
 import { SuccessToast } from './success-toast';
 
@@ -330,7 +332,66 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                     };
                 });
             } catch (pollError) {
-                if (isMounted) {
+                if (
+                    isMounted &&
+                    pollError instanceof AtlasChatRequestError &&
+                    pollError.status === 404
+                ) {
+                    try {
+                        const response = await atlasChatRequest<
+                            AtlasWorkPlan[]
+                        >(`/atlas/conversations/${conversationId}/work-plans`);
+
+                        if (!isMounted) {
+                            return;
+                        }
+
+                        setWorkPlansByConversation((current) => {
+                            const state = current[conversationId];
+
+                            if (state === undefined) {
+                                return current;
+                            }
+
+                            const selectedId =
+                                state.selectedId !== null &&
+                                response.data.some(
+                                    (workPlan) =>
+                                        workPlan.id === state.selectedId,
+                                )
+                                    ? state.selectedId
+                                    : (response.data[0]?.id ?? null);
+
+                            return {
+                                ...current,
+                                [conversationId]: {
+                                    ...state,
+                                    plans: response.data,
+                                    selectedId,
+                                    error: null,
+                                },
+                            };
+                        });
+                    } catch (refreshError) {
+                        if (isMounted) {
+                            setWorkPlansByConversation((current) => {
+                                const state = current[conversationId];
+
+                                return state
+                                    ? {
+                                          ...current,
+                                          [conversationId]: {
+                                              ...state,
+                                              error: getAtlasChatErrorMessage(
+                                                  refreshError,
+                                              ),
+                                          },
+                                      }
+                                    : current;
+                            });
+                        }
+                    }
+                } else if (isMounted) {
                     setWorkPlansByConversation((current) => {
                         const state = current[conversationId];
 
@@ -506,7 +567,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
 
     async function updateWorkPlanStatus(
         workPlan: AtlasWorkPlan,
-        action: 'approve' | 'reject',
+        action: 'approve' | 'reject' | 'retry',
     ) {
         setUpdatingWorkPlanId(workPlan.id);
 
@@ -610,26 +671,29 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
         <aside
             id="atlas-chat-panel"
             aria-label="Atlas Chat"
-            className="fixed inset-y-0 right-0 z-50 flex h-dvh w-full max-w-[440px] flex-col border-l border-[#2e3047]/20 bg-[#f2e8cf] text-[#2e3047] shadow-2xl"
+            className="fixed inset-y-0 right-0 z-50 flex h-dvh w-full max-w-[440px] flex-col border-l border-[#29322c]/20 bg-[#f7f8f6] text-[#29322c] shadow-2xl"
         >
-            <header className="flex items-center justify-between border-b border-[#2e3047]/15 bg-white/80 px-4 py-3">
-                <div>
-                    <p className="text-[10px] font-semibold tracking-[0.16em] text-[#5aa9e6] uppercase">
-                        Manager AI
-                    </p>
-                    <h2 className="text-lg font-semibold">Atlas Chat</h2>
+            <header className="flex items-center justify-between border-b border-[#29322c]/15 bg-white/80 px-4 py-3">
+                <div className="flex items-center gap-3">
+                    <BrandMark className="h-9 w-9 text-[#5b7362]" />
+                    <div>
+                        <p className="text-[10px] font-semibold tracking-[0.16em] text-[#5b7362] uppercase">
+                            Manager AI
+                        </p>
+                        <h2 className="text-lg font-semibold">Atlas Chat</h2>
+                    </div>
                 </div>
                 <button
                     type="button"
                     onClick={onClose}
-                    className="rounded-md border border-[#2e3047]/20 px-3 py-1.5 text-sm transition hover:bg-[#2e3047]/5"
+                    className="rounded-md border border-[#29322c]/20 px-3 py-1.5 text-sm transition hover:bg-[#29322c]/5"
                     aria-label="Tutup Atlas Chat"
                 >
                     Tutup
                 </button>
             </header>
 
-            <div className="flex items-center justify-between gap-3 border-b border-[#2e3047]/10 px-4 py-3">
+            <div className="flex items-center justify-between gap-3 border-b border-[#29322c]/10 px-4 py-3">
                 <p className="text-xs font-semibold tracking-wide uppercase">
                     Percakapan
                 </p>
@@ -637,7 +701,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                     type="button"
                     onClick={() => void createConversation()}
                     disabled={isCreatingConversation}
-                    className="rounded-md bg-[#2e3047] px-3 py-2 text-xs font-semibold text-[#f2e8cf] transition hover:bg-[#2e3047]/90 disabled:cursor-wait disabled:opacity-60"
+                    className="rounded-md bg-[#29322c] px-3 py-2 text-xs font-semibold text-[#f7f8f6] transition hover:bg-[#29322c]/90 disabled:cursor-wait disabled:opacity-60"
                 >
                     {isCreatingConversation
                         ? 'Membuat...'
@@ -645,13 +709,13 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                 </button>
             </div>
 
-            <div className="max-h-36 shrink-0 overflow-y-auto border-b border-[#2e3047]/10 px-3 py-2">
+            <div className="max-h-36 shrink-0 overflow-y-auto border-b border-[#29322c]/10 px-3 py-2">
                 {isLoadingConversations ? (
-                    <p className="px-2 py-3 text-xs text-[#2e3047]/60">
+                    <p className="px-2 py-3 text-xs text-[#29322c]/60">
                         Memuat percakapan...
                     </p>
                 ) : conversations.length === 0 ? (
-                    <p className="px-2 py-3 text-xs text-[#2e3047]/60">
+                    <p className="px-2 py-3 text-xs text-[#29322c]/60">
                         Belum ada percakapan. Mulai yang baru untuk berbicara
                         dengan Atlas.
                     </p>
@@ -662,7 +726,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                                 key={conversation.id}
                                 className={`group flex items-center gap-1 rounded-md transition ${
                                     conversation.id === selectedConversationId
-                                        ? 'bg-[#2e3047] text-[#f2e8cf]'
+                                        ? 'bg-[#29322c] text-[#f7f8f6]'
                                         : 'hover:bg-white/70'
                                 }`}
                             >
@@ -696,18 +760,18 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                 )}
             </div>
 
-            <section className="shrink-0 border-b border-[#2e3047]/10">
+            <section className="shrink-0 border-b border-[#29322c]/10">
                 <div className="flex items-center justify-between gap-2 px-4 py-2.5">
                     <div className="min-w-0">
                         <p className="text-[10px] font-semibold tracking-wide uppercase">
                             Work Plan
                             {workPlans.length > 0 && (
-                                <span className="ml-1.5 text-[#5aa9e6]">
+                                <span className="ml-1.5 text-[#5b7362]">
                                     {workPlans.length}
                                 </span>
                             )}
                         </p>
-                        <p className="mt-0.5 text-[10px] text-[#2e3047]/55">
+                        <p className="mt-0.5 text-[10px] text-[#29322c]/55">
                             Persetujuan menjalankan sub-task terisolasi; tidak
                             mengubah file secara otomatis.
                         </p>
@@ -720,7 +784,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                             }
                             aria-expanded={isWorkPlanPanelOpen}
                             disabled={!selectedConversationId}
-                            className="rounded-md border border-[#2e3047]/15 px-2.5 py-1.5 text-[10px] font-medium transition hover:bg-white/70 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="rounded-md border border-[#29322c]/15 px-2.5 py-1.5 text-[10px] font-medium transition hover:bg-white/70 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             {isWorkPlanPanelOpen ? 'Tutup' : 'Daftar'}
                         </button>
@@ -730,7 +794,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                             disabled={
                                 !selectedConversationId || isGeneratingWorkPlan
                             }
-                            className="rounded-md bg-[#2e3047] px-2.5 py-1.5 text-[10px] font-semibold text-[#f2e8cf] transition hover:bg-[#2e3047]/90 disabled:cursor-wait disabled:opacity-50"
+                            className="rounded-md bg-[#29322c] px-2.5 py-1.5 text-[10px] font-semibold text-[#f7f8f6] transition hover:bg-[#29322c]/90 disabled:cursor-wait disabled:opacity-50"
                         >
                             {isGeneratingWorkPlan ? 'Menyusun...' : '+ Buat'}
                         </button>
@@ -749,11 +813,11 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                         )}
 
                         {isLoadingWorkPlans ? (
-                            <p className="px-1 py-2 text-xs text-[#2e3047]/60">
+                            <p className="px-1 py-2 text-xs text-[#29322c]/60">
                                 Memuat work plan...
                             </p>
                         ) : workPlans.length === 0 ? (
-                            <p className="px-1 py-2 text-xs leading-5 text-[#2e3047]/60">
+                            <p className="px-1 py-2 text-xs leading-5 text-[#29322c]/60">
                                 Belum ada work plan untuk percakapan ini.
                             </p>
                         ) : (
@@ -802,7 +866,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                                             className={`flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-xs transition ${
                                                 workPlan.id ===
                                                 selectedWorkPlanId
-                                                    ? 'bg-[#2e3047] text-[#f2e8cf]'
+                                                    ? 'bg-[#29322c] text-[#f7f8f6]'
                                                     : 'bg-white/50 hover:bg-white/80'
                                             }`}
                                         >
@@ -823,7 +887,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                         )}
 
                         {selectedWorkPlan && (
-                            <article className="space-y-3 rounded-md border border-[#2e3047]/10 bg-white/70 p-3">
+                            <article className="space-y-3 rounded-md border border-[#29322c]/10 bg-white/70 p-3">
                                 <div>
                                     <div className="flex items-start justify-between gap-2">
                                         <h3 className="text-xs font-semibold">
@@ -833,11 +897,11 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                                                     ? 'Work plan gagal'
                                                     : 'Atlas sedang menyusun work plan...')}
                                         </h3>
-                                        <span className="shrink-0 rounded border border-[#2e3047]/15 px-1.5 py-0.5 text-[9px] uppercase">
+                                        <span className="shrink-0 rounded border border-[#29322c]/15 px-1.5 py-0.5 text-[9px] uppercase">
                                             {selectedWorkPlan.status}
                                         </span>
                                     </div>
-                                    <p className="mt-1 text-[10px] leading-4 text-[#2e3047]/60">
+                                    <p className="mt-1 text-[10px] leading-4 text-[#29322c]/60">
                                         {selectedWorkPlan.plan?.requirements.join(
                                             ' · ',
                                         )}
@@ -855,12 +919,12 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                                                     (task) => (
                                                         <li
                                                             key={task.id}
-                                                            className="border-l border-[#5aa9e6]/60 pl-2 text-[10px] leading-4"
+                                                            className="border-l border-[#5b7362]/60 pl-2 text-[10px] leading-4"
                                                         >
                                                             <span className="font-medium">
                                                                 {task.title}
                                                             </span>
-                                                            <span className="ml-1 text-[#2e3047]/60">
+                                                            <span className="ml-1 text-[#29322c]/60">
                                                                 /{' '}
                                                                 {
                                                                     task.assigned_role
@@ -868,7 +932,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                                                             </span>
                                                             {task.depends_on
                                                                 .length > 0 && (
-                                                                <span className="block text-[#2e3047]/55">
+                                                                <span className="block text-[#29322c]/55">
                                                                     Depends on:{' '}
                                                                     {task.depends_on.join(
                                                                         ', ',
@@ -911,7 +975,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                                             )}
                                     </p>
                                 ) : (
-                                    <p className="text-xs text-[#2e3047]/60">
+                                    <p className="text-xs text-[#29322c]/60">
                                         {selectedWorkPlan.status ===
                                             'summarizing' ||
                                         selectedWorkPlan.status === 'reporting'
@@ -921,7 +985,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                                 )}
 
                                 {selectedWorkPlan.tasks.length > 0 && (
-                                    <section className="space-y-2 border-t border-[#2e3047]/10 pt-2">
+                                    <section className="space-y-2 border-t border-[#29322c]/10 pt-2">
                                         <h4 className="text-[10px] font-semibold uppercase">
                                             Eksekusi sub-task
                                         </h4>
@@ -930,7 +994,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                                                 (task) => (
                                                     <li
                                                         key={task.id}
-                                                        className="rounded border border-[#2e3047]/10 bg-white/70 p-2 text-[10px] leading-4"
+                                                        className="rounded border border-[#29322c]/10 bg-white/70 p-2 text-[10px] leading-4"
                                                     >
                                                         <div className="flex items-center justify-between gap-2">
                                                             <span className="font-semibold">
@@ -989,7 +1053,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                                 )}
 
                                 {selectedWorkPlan.report && (
-                                    <section className="border-t border-[#2e3047]/10 pt-2">
+                                    <section className="border-t border-[#29322c]/10 pt-2">
                                         <h4 className="text-[10px] font-semibold uppercase">
                                             Laporan Atlas untuk Director
                                         </h4>
@@ -1001,7 +1065,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
 
                                 {selectedWorkPlan.status === 'draft' &&
                                     selectedWorkPlan.plan !== null && (
-                                        <div className="flex justify-end gap-2 border-t border-[#2e3047]/10 pt-2">
+                                        <div className="flex justify-end gap-2 border-t border-[#29322c]/10 pt-2">
                                             <button
                                                 type="button"
                                                 onClick={() =>
@@ -1031,12 +1095,40 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                                                 disabled={
                                                     updatingWorkPlanId !== null
                                                 }
-                                                className="rounded-md bg-[#5aa9e6] px-2.5 py-1.5 text-[10px] font-semibold text-white transition hover:bg-[#5aa9e6]/90 disabled:opacity-50"
+                                                className="rounded-md bg-[#5b7362] px-2.5 py-1.5 text-[10px] font-semibold text-white transition hover:bg-[#5b7362]/90 disabled:opacity-50"
                                             >
                                                 {updatingWorkPlanId ===
                                                 selectedWorkPlan.id
                                                     ? 'Menyimpan...'
                                                     : 'Approve'}
+                                            </button>
+                                        </div>
+                                    )}
+
+                                {selectedWorkPlan.status === 'failed' &&
+                                    selectedWorkPlan.tasks.some(
+                                        (task) =>
+                                            task.status === 'failed' ||
+                                            task.status === 'blocked',
+                                    ) && (
+                                        <div className="flex justify-end border-t border-[#29322c]/10 pt-2">
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    void updateWorkPlanStatus(
+                                                        selectedWorkPlan,
+                                                        'retry',
+                                                    )
+                                                }
+                                                disabled={
+                                                    updatingWorkPlanId !== null
+                                                }
+                                                className="rounded-md bg-[#5b7362] px-2.5 py-1.5 text-[10px] font-semibold text-white transition hover:bg-[#5b7362]/90 disabled:opacity-50"
+                                            >
+                                                {updatingWorkPlanId ===
+                                                selectedWorkPlan.id
+                                                    ? 'Menyiapkan ulang...'
+                                                    : 'Coba ulang task gagal'}
                                             </button>
                                         </div>
                                     )}
@@ -1061,12 +1153,12 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                     aria-live="polite"
                 >
                     {isLoadingMessages ? (
-                        <p className="text-center text-xs text-[#2e3047]/60">
+                        <p className="text-center text-xs text-[#29322c]/60">
                             Memuat riwayat pesan...
                         </p>
                     ) : messages.length === 0 ? (
                         <div className="flex h-full min-h-32 items-center justify-center text-center">
-                            <p className="max-w-64 text-sm leading-6 text-[#2e3047]/60">
+                            <p className="max-w-64 text-sm leading-6 text-[#29322c]/60">
                                 Pilih atau buat percakapan, lalu kirim pesan
                                 kepada Atlas.
                             </p>
@@ -1081,8 +1173,8 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                                     key={message.id}
                                     className={`max-w-[90%] rounded-lg px-3 py-2.5 text-sm leading-6 ${
                                         isDirector
-                                            ? 'ml-auto bg-[#2e3047] text-[#f2e8cf]'
-                                            : 'mr-auto border border-[#2e3047]/10 bg-white/80'
+                                            ? 'ml-auto bg-[#29322c] text-[#f7f8f6]'
+                                            : 'mr-auto border border-[#29322c]/10 bg-white/80'
                                     }`}
                                 >
                                     <p className="mb-1 text-[10px] font-semibold tracking-wide uppercase opacity-70">
@@ -1114,7 +1206,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                         })
                     )}
                     {isSending && (
-                        <p className="mr-auto max-w-[90%] rounded-lg border border-[#2e3047]/10 bg-white/80 px-3 py-2.5 text-xs leading-5 text-[#2e3047]/70">
+                        <p className="mr-auto max-w-[90%] rounded-lg border border-[#29322c]/10 bg-white/80 px-3 py-2.5 text-xs leading-5 text-[#29322c]/70">
                             Atlas sedang menyusun jawaban. Model lokal mungkin
                             memerlukan waktu; mohon tunggu.
                         </p>
@@ -1124,7 +1216,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
 
                 <form
                     onSubmit={(event) => void handleSubmit(event)}
-                    className="border-t border-[#2e3047]/15 bg-white/70 p-3"
+                    className="border-t border-[#29322c]/15 bg-white/70 p-3"
                 >
                     <label htmlFor="atlas-message" className="sr-only">
                         Pesan untuk Atlas
@@ -1137,10 +1229,10 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                         rows={3}
                         placeholder="Tulis pesan untuk Atlas..."
                         disabled={!selectedConversationId || isSending}
-                        className="w-full resize-none rounded-md border border-[#2e3047]/20 bg-white px-3 py-2 text-sm outline-none placeholder:text-[#2e3047]/40 focus:border-[#5aa9e6] disabled:cursor-not-allowed disabled:opacity-60"
+                        className="w-full resize-none rounded-md border border-[#29322c]/20 bg-white px-3 py-2 text-sm outline-none placeholder:text-[#29322c]/40 focus:border-[#5b7362] disabled:cursor-not-allowed disabled:opacity-60"
                     />
                     <div className="mt-2 flex items-center justify-between gap-3">
-                        <span className="text-[10px] text-[#2e3047]/55">
+                        <span className="text-[10px] text-[#29322c]/55">
                             {draft.length}/4000
                         </span>
                         <button
@@ -1150,7 +1242,7 @@ export function AtlasChatPanel({ onClose }: AtlasChatPanelProps) {
                                 draft.trim().length === 0 ||
                                 isSending
                             }
-                            className="rounded-md bg-[#5aa9e6] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#5aa9e6]/90 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="rounded-md bg-[#5b7362] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#5b7362]/90 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             {isSending ? 'Mengirim...' : 'Kirim'}
                         </button>

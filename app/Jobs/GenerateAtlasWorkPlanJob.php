@@ -10,6 +10,7 @@ use App\Services\Ai\AgentRegistry;
 use App\Services\Ai\WorkPlanSchemaValidator;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -20,6 +21,60 @@ use Throwable;
 class GenerateAtlasWorkPlanJob implements ShouldQueue
 {
     use Queueable;
+
+    private const PLAN_JSON_SCHEMA = [
+        'type' => 'object',
+        'additionalProperties' => false,
+        'properties' => [
+            'objective' => ['type' => 'string'],
+            'requirements' => [
+                'type' => 'array',
+                'items' => ['type' => 'string'],
+            ],
+            'tasks' => [
+                'type' => 'array',
+                'minItems' => 1,
+                'items' => [
+                    'type' => 'object',
+                    'additionalProperties' => false,
+                    'properties' => [
+                        'id' => ['type' => 'string'],
+                        'title' => ['type' => 'string'],
+                        'assigned_role' => [
+                            'type' => 'string',
+                            'enum' => ['atlas', 'nova', 'cipher', 'pixel', 'ledger', 'sentinel', 'grace'],
+                        ],
+                        'depends_on' => [
+                            'type' => 'array',
+                            'uniqueItems' => true,
+                            'items' => ['type' => 'string'],
+                        ],
+                    ],
+                    'required' => ['id', 'title', 'assigned_role', 'depends_on'],
+                ],
+            ],
+            'expected_outputs' => [
+                'type' => 'array',
+                'minItems' => 1,
+                'uniqueItems' => true,
+                'items' => [
+                    'type' => 'string',
+                    'pattern' => '^[a-zA-Z0-9._-]+(?:/[a-zA-Z0-9._-]+)*$',
+                ],
+            ],
+            'acceptance_criteria' => [
+                'type' => 'array',
+                'items' => ['type' => 'string'],
+            ],
+        ],
+        'required' => [
+            'objective',
+            'requirements',
+            'tasks',
+            'expected_outputs',
+            'acceptance_criteria',
+        ],
+    ];
 
     public int $timeout = 540;
 
@@ -38,7 +93,9 @@ class GenerateAtlasWorkPlanJob implements ShouldQueue
             return;
         }
 
-        $workPlan = WorkPlan::query()->with('conversation')->find($this->workPlanId);
+        $workPlan = $this->atlasWorkPlans()
+            ->with('conversation')
+            ->find($this->workPlanId);
 
         if ($workPlan === null) {
             return;
@@ -56,6 +113,8 @@ class GenerateAtlasWorkPlanJob implements ShouldQueue
             'Setiap item tasks wajib memiliki id, title, assigned_role, depends_on.',
             'assigned_role harus salah satu dari: atlas, nova, cipher, pixel, ledger, sentinel, grace.',
             'depends_on harus berisi id task yang menjadi prasyarat, atau array kosong.',
+            'expected_outputs harus berisi tepat satu path file relatif yang aman per task dalam urutan yang sama; gunakan nama unik tanpa spasi seperti script.md, jangan deskripsi.',
+            'Jika Director menentukan jumlah task, role, atau dependensi, ikuti persis.',
             'Jangan menambahkan key lain dan jangan membuat dependensi yang tidak valid.',
             'Konteks percakapan:',
             $conversationContext === '' ? '(Belum ada pesan.)' : $conversationContext,
@@ -68,7 +127,10 @@ class GenerateAtlasWorkPlanJob implements ShouldQueue
                 $agentRegistry->generateOptions(
                     'atlas',
                     $agent['work_plan_system_prompt'] ?? $agent['system_prompt'],
-                    ['format' => 'json'],
+                    [
+                        'format' => self::PLAN_JSON_SCHEMA,
+                        'options' => ['num_predict' => 2048],
+                    ],
                 ),
             );
         } catch (AiProviderException $exception) {
@@ -127,7 +189,7 @@ class GenerateAtlasWorkPlanJob implements ShouldQueue
 
         try {
             $validatedPlan = $schemaValidator->validate($decodedPlan);
-        } catch (ValidationException) {
+        } catch (ValidationException $exception) {
             $this->markFailed(
                 AiProviderException::INVALID_RESPONSE,
                 'Struktur work plan dari Atlas tidak valid. Silakan buat ulang work plan.',
@@ -139,13 +201,14 @@ class GenerateAtlasWorkPlanJob implements ShouldQueue
                 'error_type' => AiProviderException::INVALID_RESPONSE,
                 'conversation_id' => $workPlan->conversation_id,
                 'work_plan_id' => $workPlan->getKey(),
+                'validation_errors' => $exception->errors(),
             ]);
 
             return;
         }
 
         DB::transaction(function () use ($validatedPlan): void {
-            $workPlan = WorkPlan::query()
+            $workPlan = $this->atlasWorkPlans()
                 ->lockForUpdate()
                 ->find($this->workPlanId);
 
@@ -170,7 +233,7 @@ class GenerateAtlasWorkPlanJob implements ShouldQueue
             'Pembuatan work plan melewati batas waktu atau percobaan ulang telah habis.',
         );
 
-        $workPlan = WorkPlan::query()->find($this->workPlanId);
+        $workPlan = $this->atlasWorkPlans()->find($this->workPlanId);
 
         Log::error('Atlas work-plan queue job exhausted its attempts.', [
             'provider' => config('ai.default', 'ollama'),
@@ -190,7 +253,7 @@ class GenerateAtlasWorkPlanJob implements ShouldQueue
         );
 
         return DB::transaction(function () use ($retryAfter): bool {
-            $workPlan = WorkPlan::query()
+            $workPlan = $this->atlasWorkPlans()
                 ->lockForUpdate()
                 ->find($this->workPlanId);
 
@@ -221,7 +284,7 @@ class GenerateAtlasWorkPlanJob implements ShouldQueue
 
     private function markFailed(string $errorType, string $errorMessage): void
     {
-        WorkPlan::query()
+        $this->atlasWorkPlans()
             ->whereKey($this->workPlanId)
             ->whereIn('status', ['pending', 'processing'])
             ->update([
@@ -230,5 +293,18 @@ class GenerateAtlasWorkPlanJob implements ShouldQueue
                 'error_message' => $errorMessage,
                 'processing_at' => null,
             ]);
+    }
+
+    /**
+     * @return Builder<WorkPlan>
+     */
+    private function atlasWorkPlans(): Builder
+    {
+        return WorkPlan::query()->whereHas(
+            'conversation',
+            static fn (Builder $query): Builder => $query
+                ->where('agent_role', 'atlas')
+                ->whereHas('workspace'),
+        );
     }
 }

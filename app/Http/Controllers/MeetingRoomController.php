@@ -12,18 +12,20 @@ use Illuminate\Support\Str;
 
 class MeetingRoomController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
         return response()->json([
-            'data' => Meeting::query()
+            'data' => $this->workspaceFor($request)->meetings()
                 ->withCount('messages')
                 ->latest('id')
                 ->get(),
         ]);
     }
 
-    public function show(Meeting $meeting): JsonResponse
+    public function show(Request $request, Meeting $meeting): JsonResponse
     {
+        $meeting = $this->meetingForUser($request, $meeting);
+
         return response()->json([
             'data' => $meeting->load('messages'),
         ]);
@@ -36,8 +38,9 @@ class MeetingRoomController extends Controller
             'objective' => ['required', 'string', 'min:5', 'max:4000'],
         ]);
 
-        $meeting = DB::transaction(function () use ($validated): Meeting {
-            $meeting = Meeting::query()->create([
+        $workspace = $this->workspaceFor($request);
+        $meeting = DB::transaction(function () use ($validated, $workspace): Meeting {
+            $meeting = $workspace->meetings()->create([
                 'title' => Str::limit('Rapat: '.Str::squish($validated['objective']), 100, '…'),
                 'objective' => $validated['objective'],
                 'status' => 'running',
@@ -73,10 +76,11 @@ class MeetingRoomController extends Controller
         return response()->json(['data' => $meeting], 202);
     }
 
-    public function continue(Meeting $meeting): JsonResponse
+    public function continue(Request $request, Meeting $meeting): JsonResponse
     {
-        $continuation = DB::transaction(function () use ($meeting): ?Meeting {
-            $meeting = Meeting::query()
+        $workspace = $this->workspaceFor($request);
+        $continuation = DB::transaction(function () use ($meeting, $workspace): ?Meeting {
+            $meeting = $workspace->meetings()
                 ->lockForUpdate()
                 ->whereKey($meeting->getKey())
                 ->firstOrFail();
@@ -115,10 +119,11 @@ class MeetingRoomController extends Controller
         return response()->json(['data' => $continuation], 202);
     }
 
-    public function retry(Meeting $meeting): JsonResponse
+    public function retry(Request $request, Meeting $meeting): JsonResponse
     {
-        $retriedMeeting = DB::transaction(function () use ($meeting): ?Meeting {
-            $meeting = Meeting::query()
+        $workspace = $this->workspaceFor($request);
+        $retriedMeeting = DB::transaction(function () use ($meeting, $workspace): ?Meeting {
+            $meeting = $workspace->meetings()
                 ->lockForUpdate()
                 ->whereKey($meeting->getKey())
                 ->firstOrFail();
@@ -170,10 +175,11 @@ class MeetingRoomController extends Controller
         return response()->json(['data' => $retriedMeeting], 202);
     }
 
-    public function finish(Meeting $meeting): JsonResponse
+    public function finish(Request $request, Meeting $meeting): JsonResponse
     {
-        $finishedMeeting = DB::transaction(function () use ($meeting): ?Meeting {
-            $meeting = Meeting::query()
+        $workspace = $this->workspaceFor($request);
+        $finishedMeeting = DB::transaction(function () use ($meeting, $workspace): ?Meeting {
+            $meeting = $workspace->meetings()
                 ->lockForUpdate()
                 ->whereKey($meeting->getKey())
                 ->firstOrFail();
@@ -207,9 +213,18 @@ class MeetingRoomController extends Controller
         return response()->json(['data' => $finishedMeeting]);
     }
 
-    public function destroy(Meeting $meeting): JsonResponse
+    public function destroy(Request $request, Meeting $meeting): JsonResponse
     {
-        $meeting->delete();
+        $workspace = $this->workspaceFor($request);
+
+        DB::transaction(function () use ($meeting, $workspace): void {
+            $meeting = $workspace->meetings()
+                ->lockForUpdate()
+                ->whereKey($meeting->getKey())
+                ->firstOrFail();
+
+            $meeting->delete();
+        });
 
         return response()->json(['data' => ['deleted' => true]]);
     }
@@ -264,5 +279,12 @@ class MeetingRoomController extends Controller
         return response()->json([
             'message' => 'Status rapat saat ini tidak mengizinkan tindakan tersebut.',
         ], 409);
+    }
+
+    private function meetingForUser(Request $request, Meeting $meeting): Meeting
+    {
+        return $this->workspaceFor($request)->meetings()
+            ->whereKey($meeting->getKey())
+            ->firstOrFail();
     }
 }

@@ -23,8 +23,10 @@ final class CountingAtlasFakeProvider extends FakeAiProvider
     }
 }
 
-final class ConversationTitleFakeProvider extends FakeAiProvider
+final class RecordingAgentFakeProvider extends FakeAiProvider
 {
+    public ?string $promptSeen = null;
+
     /**
      * @var array<string, mixed>|null
      */
@@ -32,7 +34,29 @@ final class ConversationTitleFakeProvider extends FakeAiProvider
 
     public function generate(string $prompt, array $options = []): array
     {
+        $this->promptSeen = $prompt;
         $this->optionsSeen = $options;
+
+        return parent::generate($prompt, $options);
+    }
+}
+
+final class ConversationTitleFakeProvider extends FakeAiProvider
+{
+    public ?string $promptSeen = null;
+
+    public ?string $titleStatusAtGeneration = null;
+
+    /**
+     * @var array<string, mixed>|null
+     */
+    public ?array $optionsSeen = null;
+
+    public function generate(string $prompt, array $options = []): array
+    {
+        $this->promptSeen = $prompt;
+        $this->optionsSeen = $options;
+        $this->titleStatusAtGeneration = Conversation::query()->value('title_status');
 
         return [
             'content' => 'Absensi Sekolah Sederhana',
@@ -72,7 +96,7 @@ it('creates and lists Atlas conversations with their messages in order', functio
         'content' => 'Second message',
     ]);
 
-    Conversation::query()->create([
+    createWorkspaceConversation([
         'agent_role' => 'researcher',
         'title' => 'Not Atlas',
     ]);
@@ -94,7 +118,7 @@ it('stores a Director message and returns the persisted Atlas reply', function (
     app()->instance(AiProviderInterface::class, $provider);
     Queue::fake();
 
-    $conversation = Conversation::query()->create(['title' => 'Percakapan 1']);
+    $conversation = createWorkspaceConversation(['title' => 'Percakapan 1']);
 
     $response = $this->postJson(
         "/atlas/conversations/{$conversation->id}/messages",
@@ -105,6 +129,7 @@ it('stores a Director message and returns the persisted Atlas reply', function (
         ->assertJsonPath('data.status', 'pending');
 
     Queue::assertPushed(GenerateAtlasReplyJob::class, 1);
+    Queue::assertPushedOn('chat', GenerateAtlasReplyJob::class);
     Queue::assertPushed(GenerateConversationTitleJob::class, 1);
     expect($conversation->refresh()->title_status)->toBe('pending');
     expect(Queue::pushed(GenerateAtlasReplyJob::class)->first()->connection)
@@ -135,20 +160,91 @@ it('stores a Director message and returns the persisted Atlas reply', function (
         ->and($provider->calls)->toBe(1)
         ->and(Message::query()->where('role', 'assistant')->firstOrFail()->metadata)
         ->toBe(['model' => 'qwen3:4b'])
+        ->and(Message::query()->where('role', 'user')->firstOrFail()->metadata['generation_seconds'])
+        ->toBeInt()
         ->and($pollResponse->json('data.reply.content'))
         ->toBe('Fake response: Bantu saya menyusun rencana.');
 });
 
+it('creates, lists, sends, and polls a conversation for its selected agent', function () {
+    $provider = new RecordingAgentFakeProvider;
+    app()->instance(AiProviderInterface::class, $provider);
+    Queue::fake();
+
+    $created = $this->postJson('/atlas/conversations', [
+        'agent_role' => 'nova',
+    ])->assertCreated()
+        ->assertJsonPath('data.agent_role', 'nova');
+
+    $conversation = Conversation::query()->findOrFail($created->json('data.id'));
+    $conversation->messages()->create([
+        'sender_type' => 'director',
+        'agent_role' => 'nova',
+        'role' => 'user',
+        'content' => 'Kita sedang merancang aplikasi kantor virtual.',
+        'status' => 'completed',
+    ]);
+    $conversation->messages()->create([
+        'sender_type' => 'agent',
+        'agent_role' => 'nova',
+        'role' => 'assistant',
+        'content' => 'Private reasoning should not be repeated.</think> Saya akan membandingkan pendekatan arsitektur.',
+        'status' => 'completed',
+    ]);
+
+    $this->getJson('/atlas/conversations?agent_role=nova')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.agent_role', 'nova')
+        ->assertJsonPath('data.0.messages.1.content', 'Saya akan membandingkan pendekatan arsitektur.');
+
+    $this->getJson('/atlas/conversations')
+        ->assertOk()
+        ->assertJsonCount(0, 'data');
+
+    $message = $this->postJson(
+        "/atlas/conversations/{$conversation->id}/messages",
+        ['content' => 'Apa opsi paling sederhana?'],
+    )->assertStatus(202)
+        ->assertJsonPath('data.agent_role', 'nova');
+
+    Queue::pushed(GenerateAtlasReplyJob::class)
+        ->first()
+        ->handle(app(AiProviderInterface::class), app(AgentRegistry::class));
+
+    $this->getJson(
+        "/atlas/conversations/{$conversation->id}/messages/{$message->json('data.id')}",
+    )->assertOk()
+        ->assertJsonPath('data.reply.agent_role', 'nova')
+        ->assertJsonPath('data.reply.metadata.model', 'qwen3:1.7b');
+
+    expect($provider->optionsSeen['model'])->toBe('qwen3:1.7b')
+        ->and($provider->optionsSeen['options']['num_predict'])->toBe(384)
+        ->and($provider->optionsSeen['timeout'])->toBe(60)
+        ->and($provider->promptSeen)->toContain('Kita sedang merancang aplikasi kantor virtual.')
+        ->and($provider->promptSeen)->toContain('Saya akan membandingkan pendekatan arsitektur.')
+        ->and($provider->promptSeen)->not->toContain('Private reasoning')
+        ->and($provider->promptSeen)->toContain('Apa opsi paling sederhana?');
+});
+
 it('uses Atlas AI to name a chat from its messages', function () {
-    $conversation = Conversation::query()->create([
+    $conversation = createWorkspaceConversation([
         'title' => 'Percakapan #12',
         'title_status' => 'pending',
+        'agent_role' => 'nova',
     ]);
     $conversation->messages()->create([
         'sender_type' => 'director',
-        'agent_role' => 'atlas',
+        'agent_role' => 'nova',
         'role' => 'user',
         'content' => 'Saya ingin membuat web absen sekolah sederhana.',
+        'status' => 'completed',
+    ]);
+    $conversation->messages()->create([
+        'sender_type' => 'agent',
+        'agent_role' => 'nova',
+        'role' => 'assistant',
+        'content' => '<think>Private title context.</think> Saran struktur absensi.',
         'status' => 'completed',
     ]);
     $provider = new ConversationTitleFakeProvider;
@@ -158,13 +254,16 @@ it('uses Atlas AI to name a chat from its messages', function () {
 
     expect($conversation->refresh()->title)->toBe('Absensi Sekolah Sederhana')
         ->and($conversation->title_status)->toBe('completed')
-        ->and($provider->optionsSeen['model'])->toBe('qwen3:4b')
-        ->and($provider->optionsSeen['system'])->toContain('satu judul singkat');
+        ->and($provider->titleStatusAtGeneration)->toBe('processing')
+        ->and($provider->optionsSeen['model'])->toBe('qwen3:1.7b')
+        ->and($provider->optionsSeen['system'])->toContain('satu judul singkat')
+        ->and($provider->promptSeen)->toContain('Saran struktur absensi.')
+        ->and($provider->promptSeen)->not->toContain('Private title context.');
 });
 
 it('queues AI title generation for an existing generic conversation title', function () {
     Queue::fake();
-    $conversation = Conversation::query()->create([
+    $conversation = createWorkspaceConversation([
         'title' => 'Percakapan #4',
     ]);
     $conversation->messages()->create([
@@ -183,7 +282,7 @@ it('queues AI title generation for an existing generic conversation title', func
 
 it('retries AI title generation when a generic conversation title previously failed', function () {
     Queue::fake();
-    $conversation = Conversation::query()->create([
+    $conversation = createWorkspaceConversation([
         'title' => 'Percakapan #5',
         'title_status' => 'failed',
     ]);
@@ -202,8 +301,33 @@ it('retries AI title generation when a generic conversation title previously fai
     Queue::assertPushed(GenerateConversationTitleJob::class, 1);
 });
 
+it('does not queue a duplicate title job while its title is processing', function () {
+    Queue::fake();
+    $conversation = createWorkspaceConversation([
+        'title' => 'Percakapan #6',
+        'title_status' => 'processing',
+    ]);
+    $conversation->messages()->create([
+        'sender_type' => 'director',
+        'agent_role' => 'atlas',
+        'role' => 'user',
+        'content' => 'Bahas rencana kegiatan.',
+        'status' => 'completed',
+    ]);
+
+    $this->postJson("/atlas/conversations/{$conversation->id}/title")
+        ->assertAccepted()
+        ->assertJsonPath('data.title_status', 'processing');
+    $this->postJson("/atlas/conversations/{$conversation->id}/messages", [
+        'content' => 'Tambahkan satu detail.',
+    ])->assertAccepted();
+
+    expect($conversation->refresh()->title_status)->toBe('processing');
+    Queue::assertNotPushed(GenerateConversationTitleJob::class);
+});
+
 it('deletes only the selected Atlas chat and cascades its messages and work plans', function () {
-    $conversation = Conversation::query()->create([
+    $conversation = createWorkspaceConversation([
         'title' => 'Rencana sekolah',
         'agent_role' => 'atlas',
     ]);
@@ -223,7 +347,7 @@ it('deletes only the selected Atlas chat and cascades its messages and work plan
         ],
         'status' => 'draft',
     ]);
-    $otherConversation = Conversation::query()->create([
+    $otherConversation = createWorkspaceConversation([
         'title' => 'Percakapan lain',
         'agent_role' => 'atlas',
     ]);
@@ -254,7 +378,7 @@ it('returns a friendly error and logs when the AI provider fails', function () {
 
     Log::spy();
 
-    $conversation = Conversation::query()->create(['title' => 'Provider failure']);
+    $conversation = createWorkspaceConversation(['title' => 'Provider failure']);
 
     $pendingResponse = $this->postJson(
         "/atlas/conversations/{$conversation->id}/messages",
@@ -277,8 +401,9 @@ it('returns a friendly error and logs when the AI provider fails', function () {
     expect($conversation->messages()->count())->toBe(1);
     Log::shouldHaveReceived('warning')
         ->once()
-        ->withArgs(fn (string $message, array $context): bool => $message === 'Atlas chat job failed to generate a reply.'
+        ->withArgs(fn (string $message, array $context): bool => $message === 'AI agent chat job failed to generate a reply.'
             && $context['provider'] === 'fake'
+            && $context['agent'] === 'atlas'
             && $context['model'] === 'qwen3:4b'
             && $context['error_type'] === AiProviderException::CONNECTION_FAILED
             && $context['conversation_id'] === $conversation->id
@@ -286,7 +411,7 @@ it('returns a friendly error and logs when the AI provider fails', function () {
 });
 
 it('validates message content before saving it', function () {
-    $conversation = Conversation::query()->create(['title' => 'Validation']);
+    $conversation = createWorkspaceConversation(['title' => 'Validation']);
 
     $this->postJson("/atlas/conversations/{$conversation->id}/messages", [])
         ->assertUnprocessable()

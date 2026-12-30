@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { TILE_SIZE } from '../../resources/js/game/config/office-config';
+import {
+    AGENT_BLUEPRINTS,
+    TILE_SIZE,
+} from '../../resources/js/game/config/office-config';
 import type { AgentStatus } from '../../resources/js/game/config/office-config';
 import { OfficeAgent } from '../../resources/js/game/entities/office-agent';
 import type { RestingAgentStatus } from '../../resources/js/game/entities/office-agent';
+import { MovementSystem } from '../../resources/js/game/systems/movement-system';
 import {
     createOfficeLayoutGrid,
     pointerHitsAgentSprite,
@@ -56,6 +60,47 @@ describe('Office M3.5 pointer grid interaction', () => {
             ).toBe(1);
             previous = current;
         }
+    });
+
+    it('menemukan rute ke area obrolan tanpa melewati agen lain', () => {
+        const grid = createOfficeLayoutGrid();
+        const movement = new MovementSystem(grid);
+        const pathfinding = new PathfindingSystem(grid, movement);
+        const agents = AGENT_BLUEPRINTS.map((blueprint) => ({
+            id: `agent-${blueprint.id}`,
+            gridPosition: blueprint.spawnTile,
+        }));
+
+        for (const agent of agents) {
+            movement.registerAgent(agent as never);
+        }
+
+        const researcher = agents.find((agent) => agent.id === 'agent-researcher');
+        const designer = agents.find((agent) => agent.id === 'agent-designer');
+
+        expect(researcher).toBeDefined();
+        expect(designer).toBeDefined();
+        expect(
+            pathfinding.setDestination(researcher as never, {
+                col: 15,
+                row: 8,
+            }),
+        ).toBe(true);
+        expect(
+            pathfinding.setDestination(designer as never, {
+                col: 24,
+                row: 8,
+            }),
+        ).toBe(true);
+    });
+
+    it.each([
+        { col: 7, row: 16 },
+        { col: 15, row: 3 },
+    ])('menemukan rute ke lokasi kantor yang dipilih AI: $col,$row', (goal) => {
+        const pathfinding = new PathfindingSystem(grid, {} as never);
+
+        expect(pathfinding.findPath({ col: 14, row: 7 }, goal).length).toBeGreaterThan(0);
     });
 
     it('pointer character tidak diperlakukan sebagai klik lantai', () => {

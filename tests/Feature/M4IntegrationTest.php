@@ -24,7 +24,9 @@ final class M4IntegrationFakeAiProvider extends FakeAiProvider
      */
     public function generate(string $prompt, array $options = []): array
     {
-        if (($options['format'] ?? null) !== 'json') {
+        $format = $options['format'] ?? null;
+
+        if ($format !== 'json' && ! is_array($format)) {
             return parent::generate($prompt, $options);
         }
 
@@ -47,7 +49,7 @@ final class M4IntegrationFakeAiProvider extends FakeAiProvider
                     'depends_on' => [],
                 ],
             ],
-            'expected_outputs' => ['Work plan yang disetujui.'],
+            'expected_outputs' => ['work-plan.md'],
             'acceptance_criteria' => ['Artifact tetap berupa payload dan tidak menulis file.'],
         ], JSON_THROW_ON_ERROR);
 
@@ -138,7 +140,7 @@ it('returns a provider error and does not persist a work-plan draft', function (
     $provider->failWorkPlanGeneration = true;
     app()->instance(AiProviderInterface::class, $provider);
 
-    $conversation = Conversation::query()->create([
+    $conversation = createWorkspaceConversation([
         'title' => 'M4 provider failure',
         'agent_role' => 'atlas',
     ]);

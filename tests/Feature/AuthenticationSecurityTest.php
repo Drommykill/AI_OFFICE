@@ -1,0 +1,128 @@
+<?php
+
+use App\Models\User;
+use Inertia\Testing\AssertableInertia as Assert;
+use Laravel\Socialite\Contracts\Provider;
+use Laravel\Socialite\Facades\Socialite;
+use Laravel\Socialite\Two\User as GoogleUser;
+use PragmaRX\Google2FA\Google2FA;
+
+it('does not link Google to an unverified password account', function () {
+    auth()->logout();
+
+    $localUser = User::factory()->unverified()->create([
+        'email' => 'unverified-local@example.test',
+    ]);
+    $googleUser = GoogleUser::fake([
+        'id' => 'verified-google-user',
+        'email' => 'unverified-local@example.test',
+        'name' => 'Verified Google User',
+        'verified_email' => true,
+    ]);
+    $provider = Mockery::mock(Provider::class);
+    $provider->shouldReceive('user')->once()->andReturn($googleUser);
+    Socialite::shouldReceive('driver')
+        ->with('google')
+        ->once()
+        ->andReturn($provider);
+
+    $this->get('/auth/google/callback')
+        ->assertRedirect('/login')
+        ->assertSessionHasErrors('email');
+
+    expect($localUser->refresh()->google_id)->toBeNull()
+        ->and($localUser->email_verified_at)->toBeNull();
+
+    $this->assertGuest();
+});
+
+it('continues to link Google to an existing verified password account', function () {
+    auth()->logout();
+
+    $localUser = User::factory()->create([
+        'email' => 'verified-local@example.test',
+    ]);
+    $googleUser = GoogleUser::fake([
+        'id' => 'verified-google-user',
+        'email' => 'verified-local@example.test',
+        'name' => 'Verified Google User',
+        'verified_email' => true,
+    ]);
+    $provider = Mockery::mock(Provider::class);
+    $provider->shouldReceive('user')->once()->andReturn($googleUser);
+    Socialite::shouldReceive('driver')
+        ->with('google')
+        ->once()
+        ->andReturn($provider);
+
+    $this->get('/auth/google/callback')->assertRedirect('/director/access');
+
+    expect($localUser->refresh()->google_id)->toBe('verified-google-user');
+});
+
+it('requires the second-factor challenge for a confirmed 2fa account', function () {
+    auth()->logout();
+
+    $user = User::factory()->create([
+        'two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'),
+        'two_factor_recovery_codes' => encrypt(json_encode(['recovery-code'], JSON_THROW_ON_ERROR)),
+        'two_factor_confirmed_at' => now(),
+    ]);
+
+    $this->post('/login', [
+        'email' => $user->email,
+        'password' => 'password',
+    ])
+        ->assertRedirect(route('two-factor.login'))
+        ->assertSessionHas('login.id', $user->id);
+
+    $this->assertGuest();
+
+    $this->withoutVite()
+        ->get('/two-factor-challenge')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('auth/two-factor-challenge'));
+
+    $this->post('/two-factor-challenge', [
+        'recovery_code' => 'invalid-code',
+    ])
+        ->assertRedirect(route('two-factor.login'))
+        ->assertSessionHasErrors('recovery_code')
+        ->assertSessionHas('login.id', $user->id);
+
+    $this->assertGuest();
+
+    $this->post('/two-factor-challenge', [
+        'recovery_code' => 'recovery-code',
+    ])->assertRedirect('/director/access');
+
+    $this->assertAuthenticatedAs($user);
+    expect($user->fresh()->recoveryCodes())->not->toContain('recovery-code');
+});
+
+it('authenticates a confirmed 2fa account with a valid one-time code', function () {
+    auth()->logout();
+
+    $secret = 'JBSWY3DPEHPK3PXP';
+    $user = User::factory()->create([
+        'two_factor_secret' => encrypt($secret),
+        'two_factor_recovery_codes' => encrypt(json_encode(['recovery-code'], JSON_THROW_ON_ERROR)),
+        'two_factor_confirmed_at' => now(),
+    ]);
+
+    $this->post('/login', [
+        'email' => $user->email,
+        'password' => 'password',
+    ])
+        ->assertRedirect(route('two-factor.login'))
+        ->assertSessionHas('login.id', $user->id);
+
+    $code = app(Google2FA::class)->getCurrentOtp($secret);
+
+    $this->post('/two-factor-challenge', [
+        'code' => $code,
+    ])->assertRedirect('/director/access');
+
+    $this->assertAuthenticatedAs($user);
+});

@@ -29,6 +29,26 @@ describe('pesan error Atlas Chat', () => {
         );
     });
 
+    it('mempertahankan status HTTP agar UI bisa menangani work plan yang sudah dihapus', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue(
+                new Response(
+                    JSON.stringify({
+                        message:
+                            'No query results for model [App\\Models\\WorkPlan] 14.',
+                    }),
+                    { status: 404 },
+                ),
+            ),
+        );
+
+        await expect(atlasChatRequest('/work-plans/14')).rejects.toMatchObject({
+            name: 'AtlasChatRequestError',
+            status: 404,
+        });
+    });
+
     it('sends the decoded Laravel CSRF cookie on same-origin requests', async () => {
         vi.stubGlobal('document', {
             cookie: 'XSRF-TOKEN=csrf%2Btoken',

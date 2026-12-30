@@ -12,9 +12,10 @@ import type {
     MouseEvent,
     ReactNode,
 } from 'react';
+import { BrandMark } from './brand-mark';
 
-const transitionDuration = 180;
-const transitionCloseFallbackDuration = 240;
+const transitionDuration = 220;
+const transitionCloseFallbackDuration = 260;
 const closingAnimationName = 'workspace-transition-fade-out';
 
 interface WorkspaceTransition {
@@ -150,19 +151,19 @@ export function WorkspaceTransitionProvider({
                     onAnimationEnd={handleAnimationEnd}
                 >
                     <div className="workspace-transition__content">
-                        <p className="text-[9px] font-semibold tracking-[0.3em] text-[#d6ac5f] uppercase">
-                            AI Virtual Office{' '}
-                            <span className="text-white/35">/</span> Workspace
+                        <BrandMark className="workspace-transition__mark mx-auto h-12 w-12 text-[#5b7362]" />
+                        <p className="mt-5 text-[10px] font-semibold tracking-[0.18em] text-slate-500 uppercase">
+                            AI Virtual Company
                         </p>
-                        <p className="mt-4 font-serif text-4xl text-white sm:text-6xl">
+                        <p className="mt-2 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
                             {transition.label}
                         </p>
                         <div
                             aria-hidden="true"
                             className="workspace-transition__rule"
                         />
-                        <p className="mt-3 text-[9px] font-medium tracking-[0.2em] text-slate-400 uppercase">
-                            Entering workspace
+                        <p className="mt-3 text-xs text-slate-400">
+                            Membuka ruang kerja
                         </p>
                     </div>
                 </div>

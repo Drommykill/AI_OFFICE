@@ -71,7 +71,9 @@ it('runs two reciprocal rounds for all employees and stores an Atlas summary', f
         ->and($cipherFirstTurn?->content)->toContain('Nova:')
         ->and($secondRoundAtlas?->content)->toContain('Grace:')
         ->and($provider->requests)->toHaveCount(15)
-        ->and($provider->requests[1]['options']['model'])->toBe('qwen3:4b')
+        ->and($provider->requests[1]['options']['model'])->toBe('qwen3:1.7b')
+        ->and($provider->requests[1]['options']['options']['num_predict'])->toBe(384)
+        ->and($provider->requests[1]['options']['timeout'])->toBe(60)
         ->and($provider->requests[1]['options']['system'])->toContain('Kamu adalah Nova')
         ->and($provider->requests[2]['options']['system'])->toContain('Kamu adalah Cipher')
         ->and($provider->requests[1]['options']['system'])->toContain('Rapat ini berjalan lokal');
@@ -85,7 +87,7 @@ it('can continue a completed discussion, finish it, and delete its transcript', 
     $provider = new MeetingRoomFakeAiProvider;
     app()->instance(AiProviderInterface::class, $provider);
 
-    $meeting = Meeting::query()->create([
+    $meeting = createWorkspaceMeeting([
         'title' => 'Rapat lanjutan',
         'objective' => 'Diskusikan kebutuhan tim.',
         'status' => 'awaiting_director',
@@ -116,7 +118,7 @@ it('can continue a completed discussion, finish it, and delete its transcript', 
 });
 
 it('retries a failed meeting from the first failed turn', function () {
-    $meeting = Meeting::query()->create([
+    $meeting = createWorkspaceMeeting([
         'title' => 'Rapat yang gagal',
         'objective' => 'Ulangi diskusi setelah worker diperbarui.',
         'status' => 'failed',
