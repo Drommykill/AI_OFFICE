@@ -195,10 +195,9 @@ it('rejects an incorrect director access confirmation code', function () {
 
     $this->get('/director/access')
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('auth/access-confirmation')
-            ->has('accessCode')
-        );
+        ->assertSee('action="/director/access/confirm"', false)
+        ->assertSee('name="_token"', false)
+        ->assertSee(session('director_access_code'), false);
 
     $this->post('/director/access/confirm', [
         'code' => 'WRONG-CODE-123',
@@ -224,4 +223,54 @@ it('allows an authenticated user into the director dashboard after correct confi
     ])->assertRedirect('/director');
 
     $this->get('/director')->assertOk();
+});
+
+it('issues a new server-side Director code after the session code expires', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->withSession([
+        'director_access_code' => 'OLD123',
+        'director_access_code_expires_at' => now()->subSecond()->timestamp,
+    ]);
+
+    $this->get('/director/access')->assertOk();
+
+    expect(session('director_access_code'))
+        ->toBeString()
+        ->not->toBe('OLD123')
+        ->and(session('director_access_code_expires_at'))
+        ->toBeGreaterThan(now()->timestamp);
+});
+
+it('regenerates the Director code through the protected server route', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->get('/director/access');
+    $previousCode = session('director_access_code');
+
+    $this->post('/director/access/regenerate')
+        ->assertRedirect('/director/access');
+
+    expect(session('director_access_code'))
+        ->toBeString()
+        ->not->toBe($previousCode)
+        ->and(session('director_access_code_expires_at'))
+        ->toBeGreaterThan(now()->timestamp);
+});
+
+it('rejects an expired Director code on the server', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->withSession([
+        'director_access_code' => 'OLD123',
+        'director_access_code_expires_at' => now()->subSecond()->timestamp,
+    ]);
+
+    $this->withHeader('Referer', '/director/access')
+        ->post('/director/access/confirm', [
+            'code' => 'OLD123',
+        ])
+        ->assertRedirect('/director/access')
+        ->assertSessionHasErrors('code')
+        ->assertSessionMissing('director_access_code');
 });

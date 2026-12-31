@@ -8,8 +8,8 @@ use App\Http\Controllers\OfficeActivityController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\WorkerActivityController;
 use App\Http\Controllers\WorkPlanController;
-use App\Http\Middleware\EnsureWorkspace;
 use App\Http\Middleware\EnsureDirectorAccessConfirmed;
+use App\Http\Middleware\EnsureWorkspace;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -28,6 +28,7 @@ Route::middleware(['auth', EnsureWorkspace::class])->group(function () {
 
     Route::get('/director/access', [DirectorAccessController::class, 'show'])->name('director.access');
     Route::post('/director/access/confirm', [DirectorAccessController::class, 'confirm'])->middleware('throttle:10,1')->name('director.access.confirm');
+    Route::post('/director/access/regenerate', [DirectorAccessController::class, 'regenerate'])->middleware('throttle:3,1')->name('director.access.regenerate');
 
     Route::inertia('/office', 'office')->name('office');
 
