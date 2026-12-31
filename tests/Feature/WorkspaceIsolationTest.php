@@ -402,8 +402,8 @@ it('provisions only one workspace across repeated Google OAuth callbacks', funct
         ->twice()
         ->andReturn($provider);
 
-    $this->get('/auth/google/callback')->assertRedirect('/director');
-    $this->get('/auth/google/callback')->assertRedirect('/director');
+    $this->get('/auth/google/callback')->assertRedirect('/director/access');
+    $this->get('/auth/google/callback')->assertRedirect('/director/access');
 
     $user = User::query()->where('google_id', 'google-workspace-user')->firstOrFail();
 

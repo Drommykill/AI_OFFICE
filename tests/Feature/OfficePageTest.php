@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
 it('renders the virtual office page', function () {
@@ -15,8 +16,14 @@ it('keeps the welcome route intact', function () {
         ->assertOk();
 });
 
-it('renders the director dashboard page', function () {
-    $this->get('/director')
+it('renders the director dashboard page after access confirmation', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->withSession([
+            'director_access_confirmed' => true,
+        ])
+        ->get('/director')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('director-dashboard')

@@ -98,6 +98,6 @@ class GoogleAuthController extends Controller
         Auth::login($user, true);
         $request->session()->regenerate();
 
-        return redirect()->route('director');
+        return redirect()->route('director.access');
     }
 }

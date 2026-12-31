@@ -95,7 +95,7 @@ it('continues to link Google to an existing verified password account', function
         ->once()
         ->andReturn($provider);
 
-    $this->get('/auth/google/callback')->assertRedirect('/director');
+    $this->get('/auth/google/callback')->assertRedirect('/director/access');
 
     expect($localUser->refresh()->google_id)->toBe('verified-google-user');
     $this->assertAuthenticatedAs($localUser);
@@ -136,7 +136,7 @@ it('requires the second-factor challenge for a confirmed 2fa account', function 
 
     $this->post('/two-factor-challenge', [
         'recovery_code' => 'recovery-code',
-    ])->assertRedirect('/director');
+    ])->assertRedirect('/director/access');
 
     $this->assertAuthenticatedAs($user);
     expect($user->fresh()->recoveryCodes())->not->toContain('recovery-code');
@@ -163,7 +163,7 @@ it('authenticates a confirmed 2fa account with a valid one-time code', function 
 
     $this->post('/two-factor-challenge', [
         'code' => $code,
-    ])->assertRedirect('/director');
+    ])->assertRedirect('/director/access');
 
     $this->assertAuthenticatedAs($user);
 });
@@ -176,4 +176,52 @@ it('adds security headers to web responses', function () {
         ->assertHeader('X-Frame-Options', 'DENY')
         ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
         ->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+});
+
+// Director access confirmation gate
+
+it('blocks an authenticated user from the director dashboard before confirmation', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->get('/director')
+        ->assertRedirect('/director/access');
+});
+
+it('rejects an incorrect director access confirmation code', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user);
+
+    $this->get('/director/access')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('auth/access-confirmation')
+            ->has('accessCode')
+        );
+
+    $this->post('/director/access/confirm', [
+        'code' => 'WRONG-CODE-123',
+    ])->assertSessionHasErrors('code');
+
+    $this->get('/director')
+        ->assertRedirect('/director/access');
+});
+
+it('allows an authenticated user into the director dashboard after correct confirmation', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user);
+
+    $this->get('/director/access')->assertOk();
+
+    $code = session('director_access_code');
+
+    expect($code)->toBeString();
+
+    $this->post('/director/access/confirm', [
+        'code' => $code,
+    ])->assertRedirect('/director');
+
+    $this->get('/director')->assertOk();
 });

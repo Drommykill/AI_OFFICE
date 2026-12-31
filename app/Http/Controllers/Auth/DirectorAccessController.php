@@ -35,7 +35,8 @@ class DirectorAccessController extends Controller
         }
 
         $request->session()->forget('director_access_code');
+        $request->session()->put('director_access_confirmed', true);
 
-        return redirect('/director');
+        return redirect()->route('director');
     }
 }

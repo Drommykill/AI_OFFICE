@@ -9,13 +9,14 @@ use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\WorkerActivityController;
 use App\Http\Controllers\WorkPlanController;
 use App\Http\Middleware\EnsureWorkspace;
+use App\Http\Middleware\EnsureDirectorAccessConfirmed;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Http\Controllers\TwoFactorAuthenticatedSessionController;
 
 Route::get('/', function (Request $request): RedirectResponse {
-    return redirect()->route($request->user() !== null ? 'director' : 'login');
+    return redirect()->route($request->user() !== null ? 'director.access' : 'login');
 })->name('home');
 
 Route::inertia('/w', 'welcome');
@@ -34,7 +35,7 @@ Route::middleware(['auth', EnsureWorkspace::class])->group(function () {
 
     Route::get('/worker-activity', WorkerActivityController::class)->name('worker-activity');
 
-    Route::inertia('/director', 'director-dashboard')->name('director');
+    Route::inertia('/director', 'director-dashboard')->middleware(EnsureDirectorAccessConfirmed::class)->name('director');
 
     Route::inertia('/ai-monitor', 'ai-monitor')->name('ai-monitor');
 
